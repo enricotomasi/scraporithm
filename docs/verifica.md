@@ -35,3 +35,8 @@ I replay v0.1 usano layout e frame salvati. Riutilizzando un vecchio seed in un 
 - Le immagini Docker sono state costruite nel Cloud usando il certificato del proxy come secret BuildKit. UI, API e WebSocket sono stati verificati via Caddy. I limiti sono dichiarati in Compose. Il daemon Cloud non ha fornito statistiche cgroup per container affidabili.
 - Misurazione indicativa su una finestra di 10 s di una partita Docker: server e worker insieme 313–316 MiB RSS e 38–49% di un core. Caddy circa 54 MiB RSS e 0–1% di un core. La somma RSS può includere pagine condivise. Il benchmark di 40 decisioni ha misurato 82 ms di mediana e 122 ms al 95° percentile sul Cloud. Il tempo reale di un match può superare quello simulato quando le decisioni saturano il processore.
 - Il VPS destinatario e il suo reverse proxy HTTPS restano da verificare. Match attivi e coda sono in memoria. I replay ospite sono temporanei, con cache delle ultime quattro partite concluse e scadenza dopo dieci minuti.
+
+## Controllo dipendenze prima del rilascio (26 dicembre 2026)
+
+- Aggiornati Vite a 7.3.8, esbuild a 0.28.2 e pytest a 9.0.3. `npm audit` completo: nessuna vulnerabilità segnalata; build TypeScript e Vite riuscita. Il server Vite di sviluppo non viene esposto in produzione.
+- `pip-audit` sul lock Python: nessuna vulnerabilità applicabile dopo l’aggiornamento; l’unica segnalazione esclusa dal controllo è [CVE-2026-34983](https://github.com/advisories/GHSA-hfr4-7c6c-48w2), che secondo il fornitore riguarda esclusivamente Wasmtime 43.0.0 con clonazione del linker host. Il progetto usa 42.0.0 e non clona il linker; nessuna modifica al sandbox.
