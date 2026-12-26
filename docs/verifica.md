@@ -1,0 +1,8 @@
+# Verifica MVP
+
+- `python -m pytest -q`: 16 test passati. Copertura di motore, esecuzione WASI di Python, errori, fuel e timeout, isolamento di file e rete, allenamento, matchmaking, spettatore, replay, profili e limite storico.
+- `npm --prefix client run build`: controllo TypeScript e build di produzione riusciti. Vite segnala un bundle principale di circa 497 kB gzip.
+- Chromium headless ha completato la modifica del codice nell’editor, la verifica delle intenzioni, una partita completa di allenamento, seek e riuso del seed da replay, un incontro tra due sessioni indipendenti e la disconnessione dello spettatore su viewport da 375 px senza overflow orizzontale. Il percorso è passato sia con Vite sia con la build servita da Caddy in Docker.
+- Le immagini Docker sono state costruite nel Cloud usando il certificato del proxy come secret BuildKit. UI, API e WebSocket sono stati verificati via Caddy. I limiti sono dichiarati in Compose. Il daemon Cloud non ha fornito statistiche cgroup per container affidabili.
+- Misurazione indicativa su una finestra di 10 s di una partita Docker: server e worker insieme 313–316 MiB RSS e 38–49% di un core. Caddy circa 54 MiB RSS e 0–1% di un core. La somma RSS può includere pagine condivise. Il benchmark di 40 decisioni ha misurato 82 ms di mediana e 122 ms al 95° percentile sul Cloud. Il tempo reale di un match può superare quello simulato quando le decisioni saturano il processore.
+- Il VPS destinatario e il suo reverse proxy HTTPS restano da verificare. Match attivi e coda sono in memoria. I replay ospite sono temporanei, con cache delle ultime quattro partite concluse e scadenza dopo dieci minuti.

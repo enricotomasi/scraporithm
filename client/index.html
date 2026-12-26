@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#191817">
+  <title>Scraporithm</title>
+</head>
+<body>
+  <header class="masthead">
+    <a href="/" class="brand"><span class="mark">▦</span> SCRAP<span>ORITHM</span></a>
+    <nav aria-label="Navigazione"><button id="workshop-nav" class="selected">Officina</button><button id="lobby-nav">Lobby</button><button id="profile-nav">Profilo</button></nav>
+    <span id="session-label" class="session">Ospite</span>
+  </header>
+  <main>
+    <section id="workshop">
+      <div class="page-title"><div><p class="eyebrow">SCRAPORITHM / LABORATORIO</p><h1>Officina<span>.</span></h1><p>Programma il tuo robot e mettilo alla prova nell’arena.</p></div><div class="status" id="runner-status">Verifica runner…</div></div>
+      <div class="work-grid">
+        <article class="panel editor-panel">
+          <div class="panel-head"><h2>Programma Python</h2><span class="filename">robot.py</span></div>
+          <div id="editor" aria-label="Editor Python"></div>
+          <div class="editor-tools"><button id="save">Salva</button><button id="test">Prova codice</button><select id="versions" aria-label="Versioni salvate"><option value="">Versioni salvate</option></select></div>
+          <div class="console"><h3>Console</h3><pre id="diagnostics" aria-live="polite"></pre></div>
+        </article>
+        <aside class="side">
+          <article class="panel settings">
+            <h2>Equipaggiamento</h2><fieldset id="weapons"><legend>Armi · massimo due</legend></fieldset>
+            <label>Avversario <select id="opponent"><option value="semplice">Semplice</option><option value="difensiva">Difensivo</option><option value="aggressiva">Aggressivo</option></select></label>
+            <label>Seed arena <input id="seed" type="number" min="0" max="4294967295" placeholder="Casuale"></label>
+            <button id="train" class="primary">Avvia allenamento <span>↗</span></button>
+            <button id="queue">Pronto per il multiplayer</button>
+          </article>
+          <article class="panel guide">
+            <h2>API robot</h2>
+            <dl>
+              <dt>robot.scan()</dt><dd><code>visibile</code>, <code>x</code> e <code>y</code> se il nemico è visibile. <code>ostacoli</code> contiene i punti rilevati.</dd>
+              <dt>robot.muovi(direzione)</dt><dd>Accetta “sinistra”, “destra” o “fermo”.</dd>
+              <dt>robot.salta() · robot.scudo()</dt><dd>Consumano energia. Lo scudo assorbe parte dei danni.</dd>
+              <dt>robot.mira(nemico) · robot.spara()</dt><dd>Puoi anche mirare con <code>mira(x, y)</code>.</dd>
+              <dt>robot.seleziona_arma(slot)</dt><dd>Slot 0 o 1. Il cooldown è condiviso.</dd>
+              <dt>robot.memoria</dt><dd>Dizionario JSON privato tra le chiamate a <code>turno(robot)</code>, fino a 1024 byte.</dd>
+            </dl>
+          </article>
+        </aside>
+      </div>
+    </section>
+    <section id="lobby" hidden><div class="page-title"><div><h1>Lobby<span>.</span></h1><p>Partite online disponibili per gli spettatori.</p></div></div><p id="queue-state" aria-live="polite"></p><button id="leave" hidden>Esci dalla coda</button><div id="matches" class="listing"></div></section>
+    <section id="profile" hidden><div class="page-title"><div><h1>Profilo<span>.</span></h1><p id="profile-info"></p></div></div>
+      <form id="account" class="panel settings"><label>Nome utente<input id="username" autocomplete="username" required pattern="[a-zA-Z0-9_\-]{3,24}"></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required></label>
+      <div class="editor-tools"><button type="submit" value="login">Accedi</button><button type="submit" value="register">Registrati</button></div></form>
+      <button id="logout" hidden>Esci</button><div id="unlocks" class="listing"></div><h2>Storico</h2><div id="history" class="listing"></div>
+    </section>
+    <section id="battle" hidden>
+      <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite"></p></div><button id="back">Torna all’officina</button></div>
+      <div class="panel arena-panel"><div id="game"></div></div>
+      <div class="stats-grid" id="stats"></div>
+      <div class="stats-grid"><article class="panel sensor"><h2>Vista robot A</h2><canvas id="sensor-a" width="480" height="220"></canvas></article><article class="panel sensor"><h2>Vista robot B</h2><canvas id="sensor-b" width="480" height="220"></canvas></article></div>
+      <div id="replay-controls" class="panel editor-tools" hidden><button id="play">Pausa</button><input id="seek" type="range" min="0" value="0" aria-label="Avanzamento replay"><select id="speed" aria-label="Velocità replay"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="use-seed">Prova questo seed</button></div>
+      <button id="open-replay" hidden>Riproduci incontro</button>
+      <article class="panel console battle-console"><h2>Registro</h2><pre id="events"></pre></article>
+    </section>
+    <p id="notice" role="status" hidden></p>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
