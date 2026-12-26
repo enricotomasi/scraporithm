@@ -1,6 +1,12 @@
-# Scraporithm · v0.2.0
+# Scraporithm · v0.3.0
 
 Due robot programmati in Python si affrontano in un’arena platform 2D. Apri l’officina come ospite, modifica il programma e avvia un allenamento. Per una partita online, apri due sessioni indipendenti e premi **Pronto per il multiplayer** in entrambe.
+
+## Officina e allenamento
+
+L'esempio iniziale cerca il nemico, usa il sensore frontale per saltare vicino a un ostacolo e conserva energia per combattere. Quando non avanza prova la direzione opposta. L'editor conserva la bozza della sessione e le versioni salvate del profilo. **Ripristina esempio iniziale** chiede conferma prima di sostituire il contenuto dell'editor.
+
+In allenamento puoi scegliere Facile, Medio o Difficile. Sono tre livelli dello stesso programma Python eseguito nel runner WASI con le stesse statistiche del giocatore. La strategia usa soltanto sensori e memoria del proprio robot. Le vecchie richieste API con i nomi `semplice`, `difensiva` e `aggressiva` vengono associate ai nuovi livelli.
 
 ## Debugger e replay
 
@@ -31,12 +37,13 @@ Apri `http://localhost:3000`. Vite inoltra `/api/*` e `/ws/*` al server sulla po
 .venv/bin/python -m pytest -q
 .venv/bin/python -m scripts.benchmark
 .venv/bin/python -m scripts.measure
+.venv/bin/python -m scripts.tournament --seconds 20
 npm --prefix client run build
 ```
 
 Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prova rapida, imposta `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` sul processo backend. Il punteggio di fine partita segue il tempo simulato.
 
-Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il test crea sessioni ospite ed esegue quattro partite.
+Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs` e `node client/tests/training.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
 
 ## Docker e VPS
 

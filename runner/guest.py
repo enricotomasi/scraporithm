@@ -21,7 +21,8 @@ class Scan:
 
 class Robot:
     def __init__(self, state, memory):
-        for key in ("x", "y", "energia", "integrita", "scudo_attivo", "arma", "cooldown"):
+        for key in ("x", "y", "energia", "integrita", "scudo_attivo", "arma", "cooldown",
+                    "a_terra", "direzione", "casuale", "in_ricarica"):
             setattr(self, key, state[key])
         self.posizione = (self.x, self.y)
         self.memoria = memory

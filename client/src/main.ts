@@ -26,6 +26,7 @@ const editor = new EditorView({
 });
 let profile: Profile;
 let runnerReady = false;
+let initialProgram = '';
 let versions: Version[] = [];
 let page: Page = 'workshop';
 let game: Phaser.Game | undefined;
@@ -373,6 +374,13 @@ on('workshop-nav', () => show('workshop'));
 on('back', () => show('workshop'));
 on('lobby-nav', async () => { show('lobby'); await poll(); });
 on('profile-nav', showProfile);
+on('reset-example', () => {
+  if (!window.confirm('Sostituire il programma nell’editor con l’esempio iniziale?')) return;
+  replaceCode(initialProgram);
+  select('versions').value = '';
+  el('diagnostics').textContent = '';
+  editor.focus();
+});
 on('save', async () => {
   if (!profile.name) {
     notice('Bozza salvata in questo browser. Accedi per salvare più versioni.');
@@ -446,7 +454,11 @@ async function initialize() {
   runnerReady = !!profile.runner;
   el('runner-status').textContent = runnerReady ? '● Runner WASI attivo' : 'Runner WASI indisponibile';
   for (const id of ['test', 'train', 'queue']) el<HTMLButtonElement>(id).disabled = !runnerReady;
-  if (!editor.state.doc.length && profile.example) replaceCode(profile.example);
+  initialProgram = profile.example ?? '';
+  el<HTMLButtonElement>('reset-example').disabled = !initialProgram;
+  if (sessionStorage.getItem('scrap-draft') === null && !editor.state.doc.length && initialProgram) {
+    replaceCode(initialProgram);
+  }
   updateProfile();
   await refreshVersions();
   window.setInterval(() => {

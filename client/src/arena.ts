@@ -12,7 +12,7 @@ export interface Robot {
 }
 export interface Sensor {
   x: number; y: number;
-  scan: { visibile: boolean; x?: number; y?: number; raggi: [number, number, boolean][] };
+  scan: { visibile: boolean; ricariche?: [number, number][]; x?: number; y?: number; raggi: [number, number, boolean][] };
 }
 import type { Turn } from "./debugger";
 export interface Frame extends Turn {
@@ -99,6 +99,11 @@ export function paintSensor(canvas: HTMLCanvasElement, sensor: Sensor | undefine
   ctx.fillStyle = '#9baf9e';
   for (const [rx, ry, solid] of rays) {
     if (solid) ctx.fillRect(rx / 2 - 1, ry / 2 - 1, 3, 3);
+  }
+  ctx.fillStyle = '#77d6a0';
+  for (const [px, py] of sensor.scan.ricariche ?? []) {
+    ctx.fillRect(px / 2 - 4, py / 2 - 1, 8, 2);
+    ctx.fillRect(px / 2 - 1, py / 2 - 4, 2, 8);
   }
   ctx.font = 'bold 12px monospace';
   ctx.fillStyle = '#' + colors[index].toString(16);

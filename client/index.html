@@ -19,13 +19,13 @@
         <article class="panel editor-panel">
           <div class="panel-head"><h2>Programma Python</h2><span class="filename">robot.py</span></div>
           <div id="editor" aria-label="Editor Python"></div>
-          <div class="editor-tools"><button id="save">Salva</button><button id="test">Prova codice</button><select id="versions" aria-label="Versioni salvate"><option value="">Versioni salvate</option></select></div>
+          <div class="editor-tools"><button id="save">Salva</button><button id="test">Prova codice</button><button id="reset-example" disabled>Ripristina esempio iniziale</button><select id="versions" aria-label="Versioni salvate"><option value="">Versioni salvate</option></select></div>
           <div class="console"><h3>Console</h3><pre id="diagnostics" aria-live="polite"></pre></div>
         </article>
         <aside class="side">
           <article class="panel settings">
             <h2>Equipaggiamento</h2><fieldset id="weapons"><legend>Armi · massimo due</legend></fieldset>
-            <label>Avversario <select id="opponent"><option value="semplice">Semplice</option><option value="difensiva">Difensivo</option><option value="aggressiva">Aggressivo</option></select></label>
+            <label>Avversario <select id="opponent"><option value="facile">Facile</option><option value="medio">Medio</option><option value="difficile">Difficile</option></select></label>
             <label>Seed arena <input id="seed" type="number" min="0" max="4294967295" placeholder="Casuale"></label>
             <label class="trace-option"><input id="trace" type="checkbox"> Registra debugger Python</label>
             <button id="train" class="primary">Avvia allenamento <span>↗</span></button>
@@ -36,6 +36,10 @@
             <dl>
               <dt>robot.scan()</dt><dd><code>visibile</code>, <code>x</code> e <code>y</code> se il nemico è visibile. <code>ostacoli</code> contiene i punti rilevati.</dd>
               <dt>robot.muovi(direzione)</dt><dd>Accetta “sinistra”, “destra” o “fermo”.</dd>
+              <dt>robot.a_terra · robot.direzione</dt><dd>Puoi saltare da terra. La direzione vale −1 a sinistra e 1 a destra.</dd>
+              <dt>robot.scan().distanza_ostacolo</dt><dd>Distanza in pixel lungo il raggio frontale, oppure <code>None</code>.</dd>
+              <dt>robot.scan().ricariche</dt><dd>Coordinate delle stazioni visibili. <code>robot.in_ricarica</code> indica se ricevi il bonus.</dd>
+              <dt>robot.casuale</dt><dd>Valore fra 0 incluso e 1 escluso, riproducibile con seed e tick.</dd>
               <dt>robot.salta() · robot.scudo()</dt><dd>Consumano energia. Lo scudo assorbe parte dei danni.</dd>
               <dt>robot.mira(nemico) · robot.spara()</dt><dd>Puoi anche mirare con <code>mira(x, y)</code>.</dd>
               <dt>robot.seleziona_arma(slot)</dt><dd>Slot 0 o 1. Il cooldown è condiviso.</dd>

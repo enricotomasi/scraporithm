@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from engine.game import Game
 from runner.process import Runner
-from server.bots import BOTS, SIMPLE
+from server.bots import BOTS, LEGACY_LEVELS, SIMPLE
 from server.matches import Coordinator, Player
 from server.storage import database, initialize, restore
 
@@ -47,7 +47,7 @@ async def lifespan(app):
             runner.close()
 
 
-app = FastAPI(title="Scraporithm", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Scraporithm", version="0.3.0", lifespan=lifespan)
 
 
 def same_origin(request):
@@ -133,7 +133,7 @@ class Loadout(BaseModel):
 
 
 class Training(Loadout):
-    opponent: str = "semplice"
+    opponent: str = "facile"
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
 
 
@@ -271,7 +271,7 @@ app.state.testing = False
 @app.post("/api/training")
 async def training(data: Training, request: Request):
     coordinator, player = prepare(request, data)
-    code = BOTS.get(data.opponent)
+    code = BOTS.get(LEGACY_LEVELS.get(data.opponent, data.opponent))
     comparison = code is None and player.profile is not None
     if comparison:
         with database() as db:

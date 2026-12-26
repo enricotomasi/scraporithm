@@ -6,7 +6,7 @@ import random
 WIDTH, HEIGHT = 960, 440
 FLOOR = 406
 HZ = 30
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SIGHT = 420
 RADIUS = 12
 
@@ -205,17 +205,26 @@ class Game:
                     break
             else:
                 hits.append([round(bot.x + dx * SIGHT, 1), round(bot.y + dy * SIGHT, 1), False])
-        visible = (
-            (enemy.x - bot.x) * bot.facing >= 0
-            and math.hypot(enemy.x - bot.x, enemy.y - bot.y) <= SIGHT
-            and not any(ray(bot.x, bot.y, enemy.x, enemy.y, block) for block in blocks)
-        )
-        scan = {"visibile": visible, "ostacoli": [hit[:2] for hit in hits if hit[2]], "raggi": hits}
-        if visible:
+        def visible(x, y):
+            return ((x - bot.x) * bot.facing >= 0
+                    and math.hypot(x - bot.x, y - bot.y) <= SIGHT
+                    and not any(ray(bot.x, bot.y, x, y, block) for block in blocks))
+
+        front_x, _, solid = hits[len(hits) // 2]
+        scan = {"visibile": visible(enemy.x, enemy.y),
+                "ostacoli": [hit[:2] for hit in hits if hit[2]], "raggi": hits,
+                "distanza_ostacolo": abs(front_x - bot.x) if solid else None,
+                "ricariche": [pad for pad in self.map["chargers"] if visible(*pad)]}
+        if scan["visibile"]:
             scan.update(x=round(enemy.x, 2), y=round(enemy.y, 2))
         return {"x": round(bot.x, 2), "y": round(bot.y, 2), "energia": round(bot.energy, 2),
                 "integrita": bot.hp, "scudo_attivo": bot.shield, "arma": bot.weapons[bot.slot],
-                "cooldown": bot.cooldown, "scan": scan}
+                "a_terra": bot.grounded, "direzione": bot.facing,
+                "casuale": random.Random((self.seed << 32) + self.tick).random(),
+                "in_ricarica": self.charging(bot), "cooldown": bot.cooldown, "scan": scan}
+
+    def charging(self, bot):
+        return any(math.hypot(bot.x - x, bot.y - y) < 27 for x, y in self.map["chargers"])
 
     def apply(self, i, actions):
         bot = self.bots[i]
@@ -260,8 +269,7 @@ class Game:
         blocks = self.map["blocks"]
         for bot in self.bots:
             move_body(bot, blocks)
-            bonus = 0.6 if any(math.hypot(bot.x - x, bot.y - y) < 27
-                               for x, y in self.map["chargers"]) else 0
+            bonus = 0.6 if self.charging(bot) else 0
             bot.energy = min(100, bot.energy + 0.18 + bonus)
             bot.cooldown = max(0, bot.cooldown - 1)
             bot.shield = max(0, bot.shield - 1)

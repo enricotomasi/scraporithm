@@ -1,0 +1,120 @@
+"""Regression cases for training use the same CPython WASI worker as live matches."""
+import pytest
+
+from engine.game import Game
+from runner.process import Runner
+from server.bots import BOTS, SIMPLE
+
+PREVIOUS = """def turno(robot):
+    nemico = robot.scan()
+    if nemico.visibile:
+        robot.muovi("fermo")
+        robot.mira(nemico)
+        robot.spara()
+    else:
+        robot.muovi("destra" if robot.x < 480 else "sinistra")
+        robot.salta()
+"""
+STANDARD = [("standard",)] * 2
+
+
+@pytest.fixture(scope="module")
+def worker():
+    runner = Runner()
+    yield runner
+    runner.close()
+
+
+def decide(worker, program, state, memory=None):
+    decision = worker.decide(program, state, memory or {})
+    assert "error" not in decision, decision
+    return decision
+
+
+@pytest.mark.parametrize("program", [PREVIOUS, SIMPLE], ids=["v02", "v03"])
+def test_depot_stall(worker, program):
+    game = Game(8, STANDARD)
+    assert game.map["theme"] == "deposito"
+    positions = [[], []]
+    jumps = [0, 0]
+    energy = [100, 100]
+    while game.tick <= 245 and not game.winner:
+        inputs = [game.observe(i) for i in range(2)]
+        for i, bot in enumerate(game.bots):
+            result = decide(worker, program, inputs[i], bot.memory)
+            bot.memory = result["memory"]
+            game.apply(i, result["actions"])
+            if game.tick >= 100:
+                positions[i].append(bot.x)
+                jumps[i] += "salto" in bot.moves
+            energy[i] = min(energy[i], bot.energy)
+        for _ in range(5):
+            game.step()
+            if game.winner:
+                break
+    if program == PREVIOUS:
+        assert [set(xs) for xs in positions] == [{320}, {640}]
+        assert jumps == [5, 5]
+        assert max(energy) < 3
+    else:
+        assert max(positions[0]) > 380 and min(positions[1]) < 580
+        assert max(jumps) < 3
+        assert min(energy) >= 9
+
+
+def test_example_conserves_energy_and_changes_direction(worker):
+    game = Game(8, STANDARD)
+    state = game.observe(0)
+    state["energia"] = 19
+    state["scan"]["distanza_ostacolo"] = 16
+    result = decide(worker, SIMPLE, state, {"x": state["x"], "verso": 1})
+    assert result["actions"] == {"move": "sinistra"}
+    state["scan"].update(visibile=True, x=255, y=394)
+    assert decide(worker, SIMPLE, state)["actions"]["fire"]
+
+
+def test_perception_is_symmetric_repeatable_and_occluded():
+    game = Game(5, STANDARD)
+    left, right = [game.observe(i) for i in range(2)]
+    assert left["a_terra"] and left["direzione"] == -right["direzione"] == 1
+    assert left["casuale"] == right["casuale"] == Game(5, STANDARD).observe(0)["casuale"]
+    assert Game(6, STANDARD).observe(0)["casuale"] != left["casuale"]
+    assert game.map["chargers"][0] in left["scan"]["ricariche"]
+    game.bots[0].x = 160
+    game.bots[1].x = 240
+    game.map["chargers"] = [[110, 394], [235, 394], [660, 394]]
+    game.map["blocks"].append([196, 354, 16, 52])
+    scan = game.observe(0)["scan"]
+    assert not scan["visibile"] and "x" not in scan and "y" not in scan
+    assert scan["ricariche"] == [] and scan["distanza_ostacolo"] == 40
+    game.bots[0].x = 110
+    assert game.observe(0)["in_ricarica"]
+
+
+@pytest.mark.parametrize("level", BOTS)
+def test_adaptive_is_reproducible_in_wasi(worker, level):
+    program = BOTS[level]
+    game = Game(8, STANDARD)
+    state = game.observe(1)
+    first = decide(worker, program, state)
+    assert first == decide(worker, program, state)
+    assert first["memory"] != decide(worker, program, Game(10, STANDARD).observe(1))["memory"]
+    assert len(program.encode()) <= 12000
+
+
+def test_hard_remembers_seen_target_and_seeks_observed_charger(worker):
+    game = Game(8, STANDARD)
+    code = BOTS["difficile"]
+    initial = decide(worker, code, game.observe(1))
+    assert "nemico" not in initial["memory"]
+    game.bots[0].x = 720
+    seen = decide(worker, code, game.observe(1), initial["memory"])
+    assert seen["memory"]["nemico"] == 720
+    game.bots[0].x = 80
+    game.bots[1].x = 725
+    game.bots[1].energy = 14
+    state = game.observe(1)
+    assert not state["scan"]["visibile"]
+    retreat = decide(worker, code, state, seen["memory"])
+    assert retreat["memory"]["nemico"] == 720
+    assert retreat["actions"]["move"] == "destra"

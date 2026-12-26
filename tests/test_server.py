@@ -204,3 +204,31 @@ def test_private_storage_and_legacy(tmp_path, monkeypatch):
                       "private_events": pack({"0": [{"bot": 0, "message": "legacy"}]})})
     assert legacy["frames"][0]["events"][0]["message"] == "legacy"
     assert not legacy["sources"] and "debug" not in legacy["frames"][0]
+
+
+def test_training_privacy_and_version_comparison(live):
+    from server.bots import BOTS
+
+    with httpx.Client(base_url=live, trust_env=False) as client:
+        register(client, "tester")
+        example = client.get("/api/session").json()["example"]
+        assert example == SIMPLE
+        code = "def turno(robot):\n    robot.scudo()"
+        version = client.post("/api/versions", json={"name": "difesa", "code": code}).raise_for_status().json()
+        for opponent in ("difficile", version["id"]):
+            data = {**PROGRAM, "debug": True, "opponent": opponent, "seed": 8}
+            key = client.post("/api/training", json=data).raise_for_status().json()["match"]
+            with stream(client, live, key) as channel:
+                packets = finish(channel)
+            saved = client.get("/api/replay/" + key).raise_for_status().json()
+            sources = {"0": example}
+            if opponent == version["id"]:
+                sources["1"] = code
+            assert packets[0]["sources"] == saved["sources"] == sources
+            assert BOTS["difficile"] not in saved["sources"].values()
+            for frame in [p["frame"] for p in packets] + saved["frames"]:
+                if "turn" in frame:
+                    assert set(frame["debug"]) == set(sources)
+                    assert all("memory" not in data and "error" not in data
+                               for data in frame["debug"].values())
+        assert client.get("/api/versions").json()[0]["code"] == code

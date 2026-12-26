@@ -5,13 +5,13 @@ Definisci `turno(robot)`. Il motore avanza a 30 tick al secondo. Di default rich
 ```python
 def turno(robot):
     nemico = robot.scan()
-    if nemico.visibile:
-        robot.muovi("fermo")
-        robot.mira(nemico)
-        robot.spara()
-    else:
-        robot.muovi("destra" if robot.x < 480 else "sinistra")
+    robot.muovi("destra" if robot.direzione == 1 else "sinistra")
+    if robot.a_terra and nemico.distanza_ostacolo is not None and nemico.distanza_ostacolo < 48 and robot.energia >= 24:
         robot.salta()
+    if nemico.visibile:
+        robot.mira(nemico)
+        if robot.cooldown == 0 and robot.energia >= 18:
+            robot.spara()
 ```
 
 | API | Comportamento |
@@ -25,6 +25,10 @@ def turno(robot):
 | `robot.seleziona_arma(slot)` | Seleziona un indice disponibile, da zero. Il cooldown è condiviso. |
 | `robot.posizione`, `robot.x`, `robot.y`, `robot.energia`, `robot.integrita`, `robot.scudo_attivo`, `robot.arma`, `robot.cooldown` | Stato osservabile all’inizio del turno. Scudo e cooldown sono misurati in tick rimanenti. |
 | `robot.memoria` | Dizionario privato con valori JSON, massimo 1024 byte. È l’unico stato dello script conservato tra decisioni. |
+| `robot.a_terra`, `robot.direzione` | Stato proprio a terra e orientamento, rispettivamente booleano e −1/1. |
+| `robot.scan().distanza_ostacolo` | Distanza in pixel del primo solido lungo il raggio frontale. Vale `None` se il raggio non trova ostacoli. |
+| `robot.scan().ricariche`, `robot.in_ricarica` | Coordinate delle stazioni visibili e presenza del robot nel raggio di ricarica. Le stazioni coperte dai solidi non vengono rivelate. |
+| `robot.casuale` | Numero fra 0 e 1 riproducibile con seed dell'arena e tick. Entrambi i bot ricevono lo stesso valore al medesimo tick. |
 
 Per ogni tipo di comando vale l’ultima chiamata del turno. Il motore applica movimento, selezione, salto, scudo, mira e fuoco in quest’ordine. Le decisioni dei due bot leggono lo stesso stato iniziale. Il motore ignora intenzioni non valide o azioni che non possono essere eseguite.
 

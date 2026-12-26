@@ -1,4 +1,24 @@
-# Verifica Scraporithm 0.2.0
+# Verifica Scraporithm 0.3.0
+
+## Allenamento adattivo
+
+Il caso originale è stato riprodotto sul seed 8 del deposito con il programma v0.2 eseguito in CPython WASI. Al tick 245 i robot si trovavano ancora ai lati dei ripari, alle coordinate x=320 e x=640, con 2,2 punti energia ciascuno. Un test di regressione esegue lo stesso scenario con il programma v0.3 e controlla movimento, salti ed energia. L'esempio ora continua la corsa mentre salta e cambia direzione quando non avanza.
+
+Il torneo automatico usa 16 seed distribuiti fra fabbrica, deposito, laboratorio e centrale. Entrambi i robot hanno arma standard, stessi sensori, fisica, energia e runtime WASI. Ogni incontro dura al massimo 20 secondi simulati. A indica l'esempio iniziale e B l'avversario.
+
+| Livello | Vittorie A | Pareggi | Vittorie B |
+| --- | ---: | ---: | ---: |
+| Facile | 10 | 0 | 6 |
+| Medio | 4 | 0 | 12 |
+| Difficile | 0 | 0 | 16 |
+
+Il benchmark registra inoltre per ogni robot energia minima, tempo complessivo e intervallo più lungo senza spostamento orizzontale, salti, colpi e permanenza vicino a una stazione. La pausa può essere una scelta tattica quando il nemico è visibile. Esegui `python -m scripts.tournament` per ripetere il torneo. Un programma umano sperimentale che anticipa il movimento del bersaglio ha vinto sul seed 8 contro Difficile, con 88 punti vita rimasti. La difficoltà deriva dalle decisioni dello stesso motore, senza modifiche alle statistiche.
+
+Il nuovo test touch usa il profilo iPhone 13 in Chromium e verifica bozza, conferma del ripristino, allenamento, debugger e replay. La prova WebKit resta da eseguire su un dispositivo Safari reale. Il download ufficiale di WebKit nell'ambiente Cloud ha restituito `403 Domain forbidden`, anche in un tentativo esterno alla sandbox.
+
+La suite completa della versione 0.3 è passata con 31 test. TypeScript e Vite hanno completato la build di produzione. La build Docker e il test browser tramite Caddy hanno completato due allenamenti e due partite multiplayer con spettatore, con debugger attivo e disattivato. A riposo, il processo backend e il worker WASI usavano insieme circa 299 MiB RSS, mentre Caddy usava circa 40 MiB. Il limite Docker del backend resta 640 MiB e 1,25 CPU. Queste letture rappresentano i processi a riposo e non il picco di una partita.
+
+## Verifica precedente · v0.2.0
 
 ## Tempi
 
