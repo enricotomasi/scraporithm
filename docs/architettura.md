@@ -24,3 +24,13 @@ Profili facoltativi con Argon2id e cookie di sessione HttpOnly, SameSite Strict 
 Due robot partono con 100 integrità e 100 energia. Recuperano 0,18 energia per tick, più 0,6 vicino alla stazione. Lo scudo riduce il danno a un terzo, arrotondato per difetto, con minimo 1 e blocca il fuoco del robot protetto. L’eliminazione conclude la partita. Alla scadenza vince chi conserva più integrità, con pareggio a parità.
 
 Gli ospiti usano la standard. I profili possono scambiare tre punti per la rapida e sei per la pesante. Un incontro online tra profili assegna tre punti al vincitore e uno agli altri partecipanti, al massimo una ricompensa per coppia di profili al giorno. Allenamento e incontri con ospiti non assegnano punti. Tutti usano lo stesso telaio, con un massimo di due armi distinte e cooldown condiviso.
+
+## Aggiornamento 0.2
+
+La simulazione usa scadenze assolute relative all’istante di partenza. Il lavoro eseguito dal runner rientra nel tempo già trascorso fra due scadenze. Il server esegue comunque ogni tick ed entrambe le decisioni sullo stesso stato. I frame di decisione contengono il tick iniziale del turno. Il client riutilizza lo sfondo statico e aggiorna la grafica dinamica. Le viste individuali usano esclusivamente i raggi e i bersagli presenti nei sensori originali.
+
+Il generatore varia famiglia, distanze, quote, larghezze, coperture, stazioni e passerella centrale continua o interrotta. Prima di accettare il layout, due simulazioni usano le stesse routine di salto, gravità e collisione del motore. Una attraversa il piano basso, l’altra atterra sui livelli superiori e supera l’eventuale interruzione. La simmetria orizzontale garantisce il percorso inverso e le stesse possibilità di accesso per entrambi i robot.
+
+Il tracciamento avviene solo su richiesta con `sys.settrace` nel guest e filtro `bot.py`. Il worker convalida righe, tipi, dimensioni, valori, intenzioni e limite complessivo della risposta. Gli eventi sono dati diagnostici prodotti nel dominio del bot, che può modificare i propri hook. Il motore calcola l’esito indipendentemente da questi dati.
+
+Il server ricava i robot autorizzati dalla sessione, anche quando il client richiede un cambio di tracciamento. Il WebSocket invia i sorgenti solo al proprietario e filtra ogni frame privato. SQLite conserva un’unica traccia pubblica in `replays.payload`. La colonna `history.private_events` contiene per ciascun proprietario i suoi messaggi, sorgenti e turni tracciati compressi. Il lettore riconosce anche il precedente formato con soli messaggi indicizzati per frame. La memoria dei bot resta nel runner e nel motore. Il recupero dei replay richiede l’identità del partecipante.

@@ -49,14 +49,14 @@ class Runner:
         except ValueError as error:
             raise RuntimeError("Risposta runner non valida") from error
 
-    def decide(self, code, state, memory):
+    def decide(self, code, state, memory, debug=False):
         with self.lock:
             if self.closed:
                 return {"error": "Runner arrestato"}
             try:
                 if self.process is None:
                     self._start()
-                data = json.dumps({"code": code, "state": state, "memory": memory}).encode()
+                data = json.dumps({"code": code, "state": state, "memory": memory, "debug": debug}).encode()
                 self.process.stdin.write(data + b"\n")
                 self.process.stdin.flush()
                 return self._read(2)

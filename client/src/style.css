@@ -91,3 +91,45 @@ progress { accent-color: var(--accent); }
   .stat, .sensor { padding: .65rem; }
   .stats-grid { gap: .4rem; }
 }
+.settings label.trace-option { display: flex; align-items: center; }
+.debug { padding: .8rem; }
+.debug summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+.debug summary span, .debug label { font: .78rem ui-monospace, monospace; color: var(--muted); }
+.debug label { display: block; margin-top: .6rem; }
+.trace-grid { display: grid; gap: .75rem; margin-top: .65rem; }
+.trace-grid ol { position: relative; margin: 0; padding: .5rem 0 .5rem 3.4rem; overflow: auto; height: 12rem; background: #14191d; font: .82rem/1.6 monospace; }
+.trace-grid li { white-space: pre; padding-inline: .35rem; }
+.trace-grid li::marker { color: #a3a6a8; }
+.trace-grid li.executed { background: #f3b85d; color: #171d24; }
+.trace-grid pre { margin: .2rem 0 .6rem; font-size: .79rem; max-height: 7rem; }
+.trace-error { color: #ff9986; overflow-wrap: anywhere; margin: 0; }
+@media (max-width: 680px) {
+  #debuggers { grid-template-columns: minmax(0, 1fr); }
+  #debuggers .public-actions { order: 2; }
+  .trace-grid ol { height: 9rem; }
+}
+#battle .page-title { align-items: center; margin-bottom: .7rem; }
+#battle .page-title > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; }
+#battle .page-title h1 { font-size: 2rem; order: -1; }
+#battle .page-title p { margin: 0; }
+#battle .stat { padding: .8rem 1rem; }
+#battle .stat label { display: inline-grid; width: 48%; margin-bottom: 0; }
+#battle .stat label + label { margin-left: 4%; }
+.public-actions { padding: .8rem; align-self: start; }
+.public-actions summary { cursor: pointer; font-weight: 650; }
+.public-actions ol { list-style: none; padding: 0; margin-bottom: 0; font: .8rem/1.6 monospace; color: var(--muted); }
+.public-actions li { white-space: pre-wrap; }
+.public-actions li:first-child { color: #ede8dc; }
+@media (min-width: 980px) {
+  .trace-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .trace-grid ol { height: 15.5rem; }
+  .trace-grid pre { max-height: 5.2rem; }
+}
+@media (max-width: 680px) {
+  #battle .page-title { gap: .6rem; }
+  #battle .page-title h1 { font-size: 1.55rem; }
+  #battle .page-title p, #back { font-size: .79rem; }
+  #battle .stat { padding: .55rem; }
+  #battle .stat label { display: grid; width: 100%; margin-top: .3rem; }
+  #battle .stat label + label { margin-left: 0; }
+}

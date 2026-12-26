@@ -1,6 +1,14 @@
-# Scraporithm · MVP 0.1
+# Scraporithm · v0.2.0
 
 Due robot programmati in Python si affrontano in un’arena platform 2D. Apri l’officina come ospite, modifica il programma e avvia un allenamento. Per una partita online, apri due sessioni indipendenti e premi **Pronto per il multiplayer** in entrambe.
+
+## Debugger e replay
+
+Nell’officina seleziona **Registra debugger Python** prima di avviare l’allenamento o entrare in coda. Durante l’incontro espandi **Debugger** sotto il tuo robot e usa **Registra i prossimi turni** per cambiare il tracciamento. Le righe evidenziate, le variabili e gli errori arrivano dal tuo programma eseguito in CPython WASI. Il pannello dell’altro robot mostra la cronologia delle azioni pubbliche. Il confronto privato fra versioni permette di osservare entrambi i programmi del proprietario.
+
+Apri **Riproduci incontro** o scegli una partita dallo storico. **Turno successivo** mette in pausa e avanza alla prossima decisione. Puoi cambiare velocità, trascinare il cursore o riutilizzare il seed in officina. Il sorgente è quello congelato all’ingresso in coda. Per i replay v0.1 sono disponibili i frame originali e i messaggi privati salvati. Il debugger e l’avanzamento per decisione richiedono una registrazione v0.2.
+
+Ogni seed v0.2 seleziona una fabbrica, un deposito, un laboratorio o una centrale. Gli elementi con bordo metallico chiaro sono solidi. I simboli verdi indicano le stazioni di ricarica. Il triangolo identifica A e il rombo B.
 
 ## Sviluppo locale
 
@@ -22,10 +30,13 @@ Apri `http://localhost:3000`. Vite inoltra `/api/*` e `/ws/*` al server sulla po
 ```sh
 .venv/bin/python -m pytest -q
 .venv/bin/python -m scripts.benchmark
+.venv/bin/python -m scripts.measure
 npm --prefix client run build
 ```
 
 Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prova rapida, imposta `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` sul processo backend. Il punteggio di fine partita segue il tempo simulato.
+
+Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il test crea sessioni ospite ed esegue quattro partite.
 
 ## Docker e VPS
 
@@ -42,3 +53,4 @@ Il backend ha un limite predefinito di 640 MiB e 1,25 CPU. Il frontend usa al ma
 
 - [API Python e guida per i giocatori](docs/api-python.md)
 - [Architettura, isolamento e bilanciamento](docs/architettura.md)
+- [Misure e collaudo v0.2](docs/verifica.md)

@@ -1,4 +1,33 @@
-# Verifica MVP
+# Verifica Scraporithm 0.2.0
+
+## Tempi
+
+La prova usa 201 tick a 30 Hz, seed 42, due bot semplici e una decisione ogni cinque tick. Il cronometro parte a worker inizializzato e comprende cinque secondi di countdown. Le misure sono singole esecuzioni sulla stessa macchina Cloud. Il generatore produce layout diversi fra versioni.
+
+| Versione | Gioco simulato | Gioco reale | Totale | CPU worker | RSS worker al termine |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.1 · 521ce34 | 6,70 s | 11,39 s | 16,39 s | 4,95 s | 274 MiB |
+| 0.2 · tracciamento spento | 6,70 s | 6,86 s | 11,86 s | 4,92 s | 275 MiB |
+| 0.2 · entrambi tracciati | 6,70 s | 6,87 s | 11,87 s | 5,09 s | 275 MiB |
+
+La v0.2 riduce di circa il 40% il tempo attivo in questo scenario. Usa scadenze cumulative e conserva tutti i tick. Il costo CPU di due decisioni lente può ancora superare il budget del turno. Ripeti la misura dalla radice con `.venv/bin/python -m scripts.measure`. Per confrontare la v0.1 usa lo stesso script su quel commit.
+
+Nei campioni Docker sotto carico, server e worker insieme occupavano circa 331–338 MiB RSS e il 69–80% di un core. Caddy occupava 55–56 MiB RSS e lo 0–2% di un core. I campioni sono letture di `/proc` a intervalli di un secondo, con possibili pagine condivise conteggiate due volte. I limiti Compose e WASI restano quelli della v0.1. Il comportamento sul VPS condiviso e il consumo durante partite lunghe con molti spettatori richiedono misure sul sistema di destinazione.
+
+## Controlli superati
+
+- **22 test pytest** inclusi 1.000 seed, percorsi alto e basso con fisica reale, simmetria, collisioni, visibilità, danni, cooldown, fine incontro e riproducibilità.
+- Tracciamento di funzioni ausiliarie e variabili semplici, esclusione degli oggetti complessi, limite eventi, errori Python, loop infinito, memoria eccessiva, accessi vietati, validazione di dati del guest.
+- Due client indipendenti e uno spettatore via WebSocket con debugger acceso e spento. Controllo dei payload per ciascuna identità, cambio debugger non autorizzato, confronto del sorgente congelato dopo un nuovo salvataggio, replay privati, traccia condivisa e rotazione dello storico.
+- **Chromium e Docker Compose** con client di produzione, API e WebSocket tramite Caddy. Eseguiti due allenamenti e due partite online da sette secondi simulati con countdown da cinque secondi, attivazione e disattivazione in diretta, replay con pausa, avanzamento per turno e ripresa a 2×, spettatore e giocatore su viewport da 375 px. BuildKit ha usato il certificato del proxy Cloud come secret temporaneo.
+- **Compatibilità SQLite** verificata anche generando una partita reale con il codice del commit `521ce34` e riproducendola fino alla fine nel browser mobile con il server v0.2.
+- TypeScript e Vite hanno completato la build. Vite segnala un bundle principale da circa 500 kB gzip.
+
+## Limiti
+
+I replay v0.1 usano layout e frame salvati. Riutilizzando un vecchio seed in un nuovo allenamento si applica il generatore v0.2. Per i turni con tracing disattivato, i dettagli privati di esecuzione non sono disponibili. Un arresto forzato del guest può impedire il recupero degli ultimi eventi. La coda e gli incontri in corso continuano a risiedere in memoria.
+
+## Verifica precedente · MVP 0.1
 
 - `python -m pytest -q`: 16 test passati. Copertura di motore, esecuzione WASI di Python, errori, fuel e timeout, isolamento di file e rete, allenamento, matchmaking, spettatore, replay, profili e limite storico.
 - `npm --prefix client run build`: controllo TypeScript e build di produzione riusciti. Vite segnala un bundle principale di circa 497 kB gzip.

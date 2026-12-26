@@ -75,3 +75,19 @@ def test_determinism_and_end_rules():
     game.bots[0].hp = 0
     game.step()
     assert game.winner == "B"
+
+
+def test_thousand_arenas_two_physical_crossings():
+    from engine.game import THEMES, traversable
+    themes, sizes = set(), set()
+    for seed in range(1000):
+        candidate = arena(seed)
+        themes.add(candidate["theme"])
+        sizes.add(len(candidate["blocks"]))
+        assert all([WIDTH - x - w, y, w, h] in candidate["blocks"]
+                   for x, y, w, h in candidate["blocks"])
+        assert traversable(candidate)
+    assert themes == set(THEMES) and len(sizes) == 4
+    blocked = arena(1)
+    blocked["blocks"].append([460, 0, 40, FLOOR])
+    assert not traversable(blocked)

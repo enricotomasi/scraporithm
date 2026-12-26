@@ -53,7 +53,7 @@ def initialize():
         db.executescript(SCHEMA)
 
 
-def retain(match, players, replay):
+def retain(match, players, replay, turns=None):
     profiles = {player.profile for player in players if player.profile}
     if not profiles:
         return
@@ -67,9 +67,12 @@ def retain(match, players, replay):
                 index: visible for index, frame in enumerate(replay["frames"])
                 if (visible := [event for event in frame["events"] if players[event["bot"]].profile == owner])
             }
+            owned = [i for i, player in enumerate(players) if player.profile == owner]
+            private = {"events": events, "sources": {i: players[i].code for i in owned},
+                       "turns": {i: turns[i] for i in owned} if turns else {}}
             db.execute("INSERT INTO history VALUES (?, ?, ?, ?, ?, ?)",
                        (owner, match, str(replay["seed"]), replay["frames"][-1]["winner"],
-                        int(now.timestamp()), pack(events)))
+                        int(now.timestamp()), pack(private)))
             db.execute("""DELETE FROM history WHERE owner = ? AND match IN
                        (SELECT match FROM history WHERE owner = ? ORDER BY created DESC, rowid DESC
                        LIMIT -1 OFFSET 10)""", (owner, owner))
@@ -87,3 +90,20 @@ def retain(match, players, replay):
 
 def pack(value):
     return gzip.compress(json.dumps(value, separators=(",", ":")).encode(), compresslevel=3)
+
+
+def restore(saved):
+    record = json.loads(gzip.decompress(saved["payload"]))
+    private = json.loads(gzip.decompress(saved["private_events"]))
+    # v0.1 stored only a mapping from frame indices to console events.
+    for index, events in private.get("events", private).items():
+        record["frames"][int(index)]["events"] = events
+    record["sources"] = private.get("sources", {})
+    for frame in record["frames"]:
+        if "turn" not in frame:
+            continue
+        key = str(frame["turn"])
+        debug = {slot: turns[key] for slot, turns in private.get("turns", {}).items() if key in turns}
+        if debug:
+            frame["debug"] = debug
+    return record

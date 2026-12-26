@@ -1,6 +1,5 @@
 from contextlib import asynccontextmanager, contextmanager, suppress
 import asyncio
-import gzip
 import hashlib
 import json
 import logging
@@ -19,7 +18,7 @@ from engine.game import Game
 from runner.process import Runner
 from server.bots import BOTS, SIMPLE
 from server.matches import Coordinator, Player
-from server.storage import database, initialize
+from server.storage import database, initialize, restore
 
 COOKIE = "scrap_session"
 TTL = 7 * 86400
@@ -48,7 +47,7 @@ async def lifespan(app):
             runner.close()
 
 
-app = FastAPI(title="Scraporithm", lifespan=lifespan)
+app = FastAPI(title="Scraporithm", version="0.2.0", lifespan=lifespan)
 
 
 def same_origin(request):
@@ -73,7 +72,9 @@ async def protect(request, call_next):
             if len(body) > 100_000:
                 return Response(status_code=413)
         request._body = bytes(body)
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def token_hash(token):
@@ -126,6 +127,7 @@ class Credentials(BaseModel):
 
 
 class Loadout(BaseModel):
+    debug: bool = False
     code: str = Field(min_length=1, max_length=12000)
     weapons: list[str] = Field(default_factory=lambda: ["standard"], min_length=1, max_length=2)
 
@@ -247,7 +249,7 @@ def prepare(request, data):
     owned = user(row["profile"])["weapons"]
     if len(set(data.weapons)) != len(data.weapons) or any(w not in owned for w in data.weapons):
         raise HTTPException(422, "Equipaggiamento non disponibile")
-    return coordinator, Player(identity(row), row["profile"], data.code, tuple(data.weapons))
+    return coordinator, Player(identity(row), row["profile"], data.code, tuple(data.weapons), data.debug)
 
 
 @app.post("/api/test")
@@ -258,7 +260,7 @@ async def test_bot(data: Loadout, request: Request):
     request.app.state.testing = True
     try:
         state = Game(1, [player.weapons, ("standard",)]).observe(0)
-        return await asyncio.to_thread(coordinator.sandbox.decide, player.code, state, {})
+        return await asyncio.to_thread(coordinator.sandbox.decide, player.code, state, {}, player.debug)
     finally:
         request.app.state.testing = False
 
@@ -279,7 +281,7 @@ async def training(data: Training, request: Request):
     if code is None:
         raise HTTPException(404, "Avversario sconosciuto")
     opponent = Player(player.identity if comparison else "",
-                      player.profile if comparison else None, code, ("standard",))
+                      player.profile if comparison else None, code, ("standard",), comparison and player.debug)
     return {"match": coordinator.create((player, opponent), "allenamento", data.seed)}
 
 
@@ -322,16 +324,25 @@ async def replay(key: str, request: Request):
     match = request.app.state.coordinator.matches.get(key)
     who = identity(row)
     if match and match.replay and any(p.identity == who for p in match.players):
-        return {**match.replay, "frames": [match.frame_for(who, f) for f in match.replay["frames"]]}
+        return match.replay_for(who)
     with database() as db:
         saved = db.execute("""SELECT payload, private_events FROM replays JOIN history ON replays.id=history.match
                            WHERE id=? AND owner=?""", (key, row["profile"])).fetchone()
     if not saved:
         raise HTTPException(404, "Replay non disponibile")
-    record = json.loads(gzip.decompress(saved["payload"]))
-    for index, events in json.loads(gzip.decompress(saved["private_events"])).items():
-        record["frames"][int(index)]["events"] = events
-    return record
+    return await asyncio.to_thread(restore, saved)
+
+
+@app.post("/api/debug/{key}/{slot}")
+async def toggle_debug(key: str, slot: int, enabled: bool, request: Request):
+    who = identity(require(request))
+    match = request.app.state.coordinator.matches.get(key)
+    if not match or slot not in match.owned(who):
+        raise HTTPException(404, "Robot non disponibile")
+    if match.finished_at is not None:
+        raise HTTPException(409, "Partita conclusa")
+    match.tracing[slot] = enabled
+    return {"enabled": enabled}
 
 
 @app.websocket("/ws/{key}")
@@ -349,12 +360,21 @@ async def watch(socket: WebSocket, key: str):
         return
     await socket.accept()
     async def stream():
+        first = True
         while True:
             changed = match.changed
             frame = match.latest or {"events": [], "phase": match.phase}
-            await asyncio.wait_for(socket.send_json({
-                "arena": match.arena, "seed": match.seed, "frame": match.frame_for(who, frame)
-            }), timeout=5)
+            packet = {"seed": match.seed, "frame": match.frame_for(who, frame)}
+            private = packet["frame"].get("debug") or packet["frame"]["events"]
+            if (first or private) and identity(session(socket)) != who:
+                return
+            if first or match.arena is None:
+                packet["sources"] = match.sources(who)
+            if first or frame["phase"] != "in corso":
+                packet["arena"] = match.arena
+            packet["tracing"] = {i: match.tracing[i] for i in match.owned(who)}
+            first = match.arena is None
+            await asyncio.wait_for(socket.send_json(packet), timeout=5)
             if frame["phase"] in ("conclusa", "errore"):
                 return
             await changed.wait()

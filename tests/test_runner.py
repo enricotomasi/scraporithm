@@ -53,3 +53,45 @@ def test_environment_and_output_limit(runner):
     result = run(runner, code)
     assert result["log"].startswith("isolato\n")
     assert len(result["log"]) == 512
+
+
+def test_trace_records_helper_and_exact_scalars_only(runner):
+    code = """class Private:
+    def __repr__(self):
+        raise AssertionError("repr called")
+def helper(n):
+    answer = n + 4
+    return answer
+def turno(robot):
+    obj = Private()
+    secret = helper(38)
+    robot.salta()
+"""
+    state = Game(3, [("standard",)] * 2).observe(0)
+    actual = runner.decide(code, state, {}, True)
+    trace = actual["trace"]
+    assert trace["lines"][-1] == [10, "turno"]
+    assert [6, "helper"] in trace["lines"]
+    assert trace["locals"] == {"helper": {"n": 38, "answer": 42}, "turno": {"secret": 42}}
+    assert "trace" not in runner.decide(code, state, {})
+    assert actual["actions"] == {"jump": True}
+    failure = runner.decide("def turno(robot):\n v = 7\n raise ValueError('errore')", state, {}, True)
+    assert "errore" in failure["error"] and failure["trace"]["lines"][-1][0] == 3
+    assert failure["trace"]["locals"]["turno"]["v"] == 7
+    limited = runner.decide("def turno(robot):\n for i in range(500):\n  robot.salta()", state, {}, True)
+    assert limited["trace"]["limited"]
+    assert len(limited["trace"]["lines"]) <= 8
+    assert limited["actions"] == {"jump": True}
+    assert "error" in runner.decide("def turno(robot):\n while True: pass", state, {}, True)
+
+
+def test_invalid_debug_protocol():
+    from runner.protocol import validate
+    for extra in ({"lines": [[99, "turno"]]}, {"lines": [[1, "x"]] * 9},
+                  {"locals": {"turno": {"bad": []}}}, {"locals": {"x": {"n": float("inf")}}},
+                  {"locals": {"x": {"n": "y" * 49}}}, {"limited": 1}):
+        trace = {"lines": [], "locals": {}, "limited": False, **extra}
+        with pytest.raises(ValueError):
+            validate({"trace": trace, "actions": {}, "memory": {}}, "pass", True)
+    with pytest.raises(ValueError):
+        validate({"actions": {"fire": "yes"}, "memory": {}}, "pass", False)

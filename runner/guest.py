@@ -50,28 +50,63 @@ class Robot:
         self._actions["slot"] = slot
 
 
+def primitive(value, depth=0):
+    """Allow only exact built-in data before formatting a guest response."""
+    kind = type(value)
+    if depth > 16:
+        raise ValueError("Struttura troppo profonda")
+    if value is None or kind is str or kind is int or kind is float or kind is bool:
+        return value
+    if kind is list or kind is tuple:
+        return [primitive(item, depth + 1) for item in value]
+    if kind is dict:
+        if any(type(key) is not str for key in value):
+            raise ValueError("Le chiavi devono essere stringhe")
+        return {key: primitive(item, depth + 1) for key, item in value.items()}
+    raise ValueError("Valore non supportato")
+
+
+def diagnostic(error):
+    # Built-in syntax diagnostics include the source position. Other exception
+    # arguments can hold arbitrary objects, including custom __str__/__repr__.
+    if type(error) is SyntaxError or type(error) is IndentationError:
+        return f"Riga {error.lineno}: {error.msg}"[:300]
+    args = BaseException.args.__get__(error)
+    message = args[0] if args and type(args[0]) is str else "Errore nel programma"
+    return (type(error).__name__ + ": " + message)[:300]
+
+
 def main():
     request = eval(sys.stdin.read(), {"__builtins__": {}})
     robot = Robot(request["state"], request["memory"])
     console = Console()
     stdout, stderr = sys.stdout, sys.stderr
+    recorder = Recorder() if request["debug"] else None
     try:
         namespace = {"__name__": "bot"}
         sys.stdout = sys.stderr = console
-        exec(compile(request["code"], "bot.py", "exec"), namespace)
+        program = compile(request["code"], "bot.py", "exec")
+        if recorder:
+            sys.settrace(recorder.trace)
+        exec(program, namespace)
         namespace["turno"](robot)
         if not isinstance(robot.memoria, dict):
             raise ValueError("robot.memoria deve essere un dizionario")
-        packed = repr(robot.memoria)
+        memory = primitive(robot.memoria)
+        packed = repr(memory)
         if len(packed) > 1024:
             raise ValueError("robot.memoria supera 1024 byte JSON")
-        response = {"actions": robot._actions, "memory": robot.memoria}
+        response = {"actions": primitive(robot._actions), "memory": memory}
     except Exception as error:
-        response = {"error": f"{type(error).__name__}: {error}"[:300]}
+        response = {"error": diagnostic(error)}
     finally:
+        sys.settrace(None)
         sys.stdout, sys.stderr = stdout, stderr
+    if recorder:
+        response["trace"] = {"lines": recorder.lines, "locals": recorder.locals,
+                             "limited": recorder.remaining == 0}
     response["log"] = console.text
-    print(repr(response))
+    print(repr(primitive(response)))
 
 
 if __name__ == "__main__":

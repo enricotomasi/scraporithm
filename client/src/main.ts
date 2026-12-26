@@ -3,11 +3,13 @@ import { basicSetup, EditorView } from 'codemirror';
 import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { ArenaScene, paintSensor, type Arena, type Frame } from './arena';
+import { drawTurn, setupPanels, type Sources, type Switches } from './debugger';
+import { theme } from './factory';
 import './style.css';
 
 type Profile = { name: string | null; points: number; weapons: string[]; example?: string; runner?: boolean };
 type Version = { id: string; name: string; code: string };
-type Replay = { seed: number; arena: Arena; frames: Frame[]; hz: number };
+type Replay = { sources?: Sources; seed: number; arena: Arena; frames: Frame[]; hz: number };
 type Lobby = { queued: boolean; current: string | null; matches: { id: string; phase: string }[] };
 type Page = 'workshop' | 'lobby' | 'profile' | 'battle';
 
@@ -16,10 +18,10 @@ const input = (id: string) => el<HTMLInputElement>(id);
 const select = (id: string) => el<HTMLSelectElement>(id);
 const scene = new ArenaScene();
 const editor = new EditorView({
-  doc: localStorage.getItem('scrap-draft') ?? '',
+  doc: sessionStorage.getItem('scrap-draft') ?? '',
   parent: el('editor'),
   extensions: [basicSetup, python(), oneDark, EditorView.updateListener.of(update => {
-    if (update.docChanged) localStorage.setItem('scrap-draft', update.state.doc.toString());
+    if (update.docChanged) sessionStorage.setItem('scrap-draft', update.state.doc.toString());
   })]
 });
 let profile: Profile;
@@ -81,7 +83,12 @@ function show(next: Page) {
     el(section).hidden = section !== next;
     document.getElementById(section + '-nav')?.classList.toggle('selected', section === next);
   }
-  if (next === 'battle' && game) game.scale.refresh();
+  if (game) {
+    if (next === 'battle') {
+      game.loop.wake();
+      game.scale.refresh();
+    } else game.loop.sleep();
+  }
 }
 
 function button(label: string, action: () => void | Promise<void>) {
@@ -131,6 +138,7 @@ function updateProfile() {
 function loadout() {
   return {
     code: editor.state.doc.toString(),
+    debug: input("trace").checked,
     weapons: Array.from(document.querySelectorAll<HTMLInputElement>('#weapons input:checked'), item => item.value)
   };
 }
@@ -163,6 +171,7 @@ function startView(mode: string) {
   playing = false;
   lastEventTick = -1;
   lastActions = [];
+  setupPanels({}, {});
   scene.frame = undefined;
   scene.arena = undefined;
   paintSensor(el('sensor-a'), undefined, 0);
@@ -185,7 +194,7 @@ function statCard(index: number) {
   const card = document.createElement('article');
   card.className = 'panel stat robot-' + index;
   const h = document.createElement('h2');
-  h.textContent = 'Robot ' + 'AB'[index];
+  h.textContent = 'Robot ' + ['A ▲', 'B ◆'][index];
   card.append(h);
   for (const [label, field] of [['Integrità', 'hp'], ['Energia', 'energy']]) {
     const row = document.createElement('label');
@@ -203,11 +212,12 @@ function statCard(index: number) {
 }
 
 function draw(frame: Frame, arena?: Arena, seed?: number) {
-  if (arena) scene.arena = arena;
+  if (arena && !scene.arena) scene.arena = arena;
   const status = frame.winner ? (frame.winner === 'pareggio' ? 'Pareggio' : 'Vince il robot ' + frame.winner) :
     frame.countdown ? 'Avvio tra ' + frame.countdown + ' s' :
       frame.phase && frame.phase !== 'in corso' ? frame.phase : frame.time.toFixed(1) + ' s';
-  el('battle-info').textContent = status + (seed === undefined ? '' : ' · Seed ' + seed);
+  const title = scene.arena ? theme(scene.arena).name + ' · ' : '';
+  el('battle-info').textContent = title + status + (seed === undefined ? '' : ' · Seed ' + seed);
   if (!frame.bots) return;
   scene.frame = frame;
   const stats = el('stats');
@@ -246,7 +256,11 @@ function watch(key: string, mode: string) {
   socket = channel;
   channel.onmessage = event => {
     if (socket !== channel) return;
-    const packet: { arena?: Arena; frame: Frame; seed: number } = JSON.parse(event.data);
+    const packet: { arena?: Arena; frame: Frame; seed: number; sources?: Sources; tracing: Switches } = JSON.parse(event.data);
+    if (packet.sources) setupPanels(packet.sources, packet.tracing, async (slot, enabled) => {
+      await api('/debug/' + key + '/' + slot + '?enabled=' + enabled, 'POST');
+    });
+    drawTurn(packet.frame, packet.tracing, packet.frame.phase === 'conclusa');
     draw(packet.frame, packet.arena, packet.seed);
     if (packet.frame.phase === 'conclusa' && mode !== 'SPETTATORE') el('open-replay').hidden = false;
   };
@@ -261,12 +275,15 @@ async function openReplay(key: string) {
   const data = await api<Replay>('/replay/' + key);
   startView('REPLAY');
   replay = data;
+  setupPanels(data.sources ?? {}, {});
+  el('step').hidden = !data.frames.some(frame => frame.turn !== undefined);
   el('replay-controls').hidden = false;
   input('seek').max = String(data.frames.length - 1);
   input('seek').value = '0';
   playback = 0;
   shownIndex = -1;
   lastFrame = 0;
+  select('speed').value = '1';
   playing = true;
   el('play').textContent = 'Pausa';
 }
@@ -279,6 +296,7 @@ function animate(time: number) {
     while (next + 1 < frames.length && frames[next + 1].tick <= playback) next++;
     if (next !== shownIndex) {
       for (let i = Math.max(0, shownIndex + 1); i <= next; i++) {
+        drawTurn(frames[i]);
         if (i === next || frames[i].events.length) draw(frames[i], replay.arena, replay.seed);
       }
       shownIndex = next;
@@ -294,16 +312,28 @@ function animate(time: number) {
 }
 requestAnimationFrame(animate);
 
-input('seek').oninput = () => {
+function seekTo(index: number) {
   if (!replay) return;
-  const index = Number(input('seek').value);
+  input('seek').value = String(index);
   playback = replay.frames[index].tick;
   shownIndex = index;
   lastEventTick = -1;
   lastActions = [];
   el('events').textContent = '';
+  let decision = index;
+  while (decision > 0 && replay.frames[decision].turn === undefined) decision--;
+  drawTurn({ ...replay.frames[index], turn: replay.frames[decision].turn, debug: replay.frames[decision].debug }, undefined, false, true);
   draw(replay.frames[index], replay.arena, replay.seed);
-};
+}
+input('seek').oninput = () => seekTo(Number(input('seek').value));
+
+on('step', () => {
+  if (!replay) return;
+  playing = false;
+  el('play').textContent = 'Riproduci';
+  const next = replay.frames.findIndex((frame, i) => i > shownIndex && frame.turn !== undefined);
+  seekTo(next < 0 ? replay.frames.length - 1 : next);
+});
 
 async function poll() {
   const state = await api<Lobby>('/lobby');
@@ -382,8 +412,7 @@ on('open-replay', async () => { if (viewedMatch) await openReplay(viewedMatch); 
 on('play', () => {
   if (!replay) return;
   if (!playing && shownIndex === replay.frames.length - 1) {
-    shownIndex = -1;
-    playback = 0;
+    seekTo(0);
     el('events').textContent = '';
   }
   playing = !playing;
@@ -395,9 +424,9 @@ on('use-seed', () => {
 });
 on('logout', async () => {
   profile = await api('/logout', 'POST');
-  updateProfile();
-  await refreshVersions();
-  await showProfile();
+  replaceCode('');
+  sessionStorage.removeItem('scrap-draft');
+  location.reload();
 });
 el<HTMLFormElement>('account').onsubmit = async event => {
   event.preventDefault();

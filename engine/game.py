@@ -6,7 +6,7 @@ import random
 WIDTH, HEIGHT = 960, 440
 FLOOR = 406
 HZ = 30
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SIGHT = 420
 RADIUS = 12
 
@@ -18,19 +18,49 @@ WEAPONS = {
 }
 
 
+THEMES = ("fabbrica", "deposito", "laboratorio", "centrale")
+
+
+def layout(rng, theme):
+    # Three ascending tiers with space below for the ground route.
+    first = rng.randrange(124, 153, 4)
+    left = []
+    x, y = first, FLOOR
+    for _ in range(2):
+        width = rng.randrange(80, 105, 4)
+        y -= rng.randrange(69, 82)
+        left.append([x, y, width, rng.randrange(10, 15)])
+        x += width + rng.randrange(40, 57, 4)
+    gap = rng.choice((0, 32, 48, 64)) if x <= 396 else 0
+    span = WIDTH - 2 * x
+    bridge = [x, y - rng.randrange(67, 82), (span - gap) // 2 if gap else span, 14]
+    cover_x = rng.randrange(max(first + left[0][2] + 68, 308), 357, 4)
+    height = rng.randrange(29, 55)
+    left.append([cover_x, FLOOR - height, rng.randrange(20, 45, 4), height])
+    if rng.choice((True, False)):
+        height = rng.randrange(37, 61)
+        left.append([440, FLOOR - height, 24, height])
+    blocks = [[0, FLOOR, WIDTH, HEIGHT - FLOOR], bridge]
+    for x, y, width, height in left:
+        blocks.extend(([x, y, width, height], [WIDTH - x - width, y, width, height]))
+    if gap:
+        blocks.append([WIDTH - bridge[0] - bridge[2], bridge[1], bridge[2], bridge[3]])
+    pad = rng.randrange(94, 115)
+    chargers = [[pad, FLOOR - RADIUS], [WIDTH - pad, FLOOR - RADIUS]]
+    if not gap:
+        chargers.append([WIDTH // 2, bridge[1] - RADIUS])
+    return {"theme": theme, "blocks": blocks, "chargers": chargers,
+            "spawns": [[64, FLOOR - RADIUS], [896, FLOOR - RADIUS]]}
+
+
 def arena(seed):
     rng = random.Random(seed)
-    blocks = [[0, FLOOR, WIDTH, HEIGHT - FLOOR]]
-    for x, y, w, h in (
-        (rng.randrange(140, 180), rng.randrange(326, 350), rng.randrange(100, 145), 12),
-        (rng.randrange(260, 304), rng.randrange(255, 280), rng.randrange(84, 125), 12),
-        (rng.randrange(365, 402), FLOOR - rng.randrange(24, 42), rng.randrange(18, 30), 42),
-    ):
-        h = min(h, FLOOR - y)
-        blocks.extend(([x, y, w, h], [WIDTH - x - w, y, w, h]))
-    blocks.append([435, rng.randrange(188, 205), 90, 12])
-    return {"blocks": blocks, "chargers": [[103, FLOOR - RADIUS], [857, FLOOR - RADIUS]],
-            "spawns": [[64, FLOOR - RADIUS], [896, FLOOR - RADIUS]]}
+    theme = rng.choice(THEMES)
+    for _ in range(64):
+        candidate = layout(rng, theme)
+        if traversable(candidate):
+            return candidate
+    raise ValueError("Nessuna arena percorribile")
 
 
 def intersects(x, y, block):
@@ -70,6 +100,75 @@ class Bot:
     grounded: bool = True
     action: str = "attesa"
     memory: dict = field(default_factory=dict)
+    moves: list = field(default_factory=list)
+
+
+def jump(bot):
+    bot.vy, bot.energy, bot.grounded = -12.5, bot.energy - 4, False
+
+
+def move_body(bot, blocks):
+    x = max(RADIUS, min(WIDTH - RADIUS, bot.x + bot.move * 4))
+    if not any(intersects(x, bot.y, block) for block in blocks):
+        bot.x = x
+    bot.vy = min(14, bot.vy + 0.78)
+    y = max(RADIUS, bot.y + bot.vy)
+    colliding = [block for block in blocks if intersects(bot.x, y, block)]
+    bot.grounded = bool(colliding and bot.vy > 0)
+    if colliding:
+        bot.y = min(b[1] for b in colliding) - RADIUS if bot.grounded else max(b[1] + b[3] for b in colliding) + RADIUS
+        bot.vy = 0
+    else:
+        bot.y = y
+
+
+def walk_to(bot, blocks, target, leap=False):
+    if leap:
+        if not bot.grounded or bot.energy < 4:
+            return False
+        jump(bot)
+    for _ in range(120):
+        bot.move = 1 if bot.x < target else 0
+        move_body(bot, blocks)
+        if bot.x >= target and bot.grounded:
+            return True
+    return False
+
+
+def traversable(candidate):
+    """Drive two independent bots across the same solids as the simulation."""
+    blocks = candidate["blocks"]
+    start, finish = candidate["spawns"]
+    if any(intersects(*point, block) for point in (start, finish) for block in blocks):
+        return False
+    low = Bot(*start, 1, ("standard",))
+    high = Bot(*start, 1, ("standard",))
+    bridge, first, second = blocks[1], blocks[2], blocks[4]
+    # Walk under the first tier. One long jump clears each mirrored set of covers.
+    split = bridge[0] + bridge[2] < WIDTH // 2
+    covers = blocks[6:-1] if split else blocks[6:]
+    for group in (covers[::2], list(reversed(covers[1::2]))):
+        for x, _, width, _ in group:
+            if low.x >= x + width:
+                continue
+            if not walk_to(low, blocks, max(low.x, x - 40)):
+                return False
+            if not walk_to(low, blocks, x + width + 16, leap=True):
+                return False
+    if not walk_to(low, blocks, finish[0]) or low.y != finish[1]:
+        return False
+    # Each landing proves the corresponding mirrored tier is reachable too.
+    for x, y, width, _ in (first, second, bridge):
+        if not walk_to(high, blocks, x - 60):
+            return False
+        if not walk_to(high, blocks, x + 20, leap=True) or high.y != y - RADIUS:
+            return False
+    if split:
+        if not walk_to(high, blocks, bridge[0] + bridge[2] - 12):
+            return False
+        if not walk_to(high, blocks, blocks[-1][0] + 16, leap=True) or high.y != bridge[1] - RADIUS:
+            return False
+    return walk_to(high, blocks, finish[0]) and high.y == finish[1]
 
 
 class Game:
@@ -126,16 +225,19 @@ class Game:
             if bot.move:
                 bot.facing = bot.move
         bot.action = "movimento" if bot.move else "attesa"
+        bot.moves = ["destra" if bot.move > 0 else "sinistra"] if bot.move else []
         slot = actions.get("slot")
         if type(slot) is int and 0 <= slot < len(bot.weapons):
             bot.slot = slot
         if actions.get("jump") is True and bot.grounded and bot.energy >= 4:
-            bot.vy, bot.energy, bot.grounded = -12.5, bot.energy - 4, False
+            jump(bot)
             bot.action = "salto"
+            bot.moves.append(bot.action)
         if actions.get("shield") is True and not bot.shield and bot.energy >= 12:
             bot.energy -= 12
             bot.shield = 18
             bot.action = "scudo"
+            bot.moves.append(bot.action)
         aim = actions.get("aim")
         dx, dy = bot.facing, 0
         if isinstance(aim, list) and len(aim) == 2 and all(
@@ -151,23 +253,13 @@ class Game:
                 bot.energy -= cost
                 bot.cooldown = cooldown
                 bot.action = "fuoco"
+                bot.moves.append(bot.action)
                 self.bullets.append([bot.x, bot.y, dx / length * speed, dy / length * speed, i, damage])
 
     def step(self):
         blocks = self.map["blocks"]
         for bot in self.bots:
-            x = max(RADIUS, min(WIDTH - RADIUS, bot.x + bot.move * 4))
-            if not any(intersects(x, bot.y, block) for block in blocks):
-                bot.x = x
-            bot.vy = min(14, bot.vy + 0.78)
-            y = max(RADIUS, bot.y + bot.vy)
-            colliding = [block for block in blocks if intersects(bot.x, y, block)]
-            bot.grounded = bool(colliding and bot.vy > 0)
-            if colliding:
-                bot.y = min(b[1] for b in colliding) - RADIUS if bot.grounded else max(b[1] + b[3] for b in colliding) + RADIUS
-                bot.vy = 0
-            else:
-                bot.y = y
+            move_body(bot, blocks)
             bonus = 0.6 if any(math.hypot(bot.x - x, bot.y - y) < 27
                                for x, y in self.map["chargers"]) else 0
             bot.energy = min(100, bot.energy + 0.18 + bonus)
@@ -197,7 +289,7 @@ class Game:
             bots.append({"x": round(bot.x, 2), "y": round(bot.y, 2),
                          "hp": bot.hp, "energy": round(bot.energy, 1), "shield": bot.shield,
                          "weapons": bot.weapons, "slot": bot.slot, "cooldown": bot.cooldown,
-                         "action": bot.action, "facing": bot.facing})
+                         "action": bot.action, "moves": bot.moves, "facing": bot.facing})
         return {"tick": self.tick, "time": max(0, round((self.end - self.tick) / HZ, 1)),
                 "bots": bots, "sensors": self.sensors,
                 "bullets": [[round(x, 1), round(y, 1), owner] for x, y, _, _, owner, _ in self.bullets],

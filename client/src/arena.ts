@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
+import { lights, paintFactory, type Theme } from './factory';
 
 export interface Arena {
+  theme?: Theme;
   blocks: [number, number, number, number][];
   chargers: [number, number][];
 }
@@ -12,7 +14,8 @@ export interface Sensor {
   x: number; y: number;
   scan: { visibile: boolean; x?: number; y?: number; raggi: [number, number, boolean][] };
 }
-export interface Frame {
+import type { Turn } from "./debugger";
+export interface Frame extends Turn {
   tick: number; time: number; bots: Robot[]; sensors: Sensor[];
   bullets: [number, number, number][]; events: { bot: number; message: string }[];
   winner: string | null; phase?: string; countdown?: number;
@@ -21,36 +24,31 @@ export const colors = [0xff765f, 0x64c6fa];
 export class ArenaScene extends Phaser.Scene {
   arena?: Arena;
   frame?: Frame;
+  private background?: Phaser.GameObjects.Graphics;
+  private layout?: Arena;
   private art?: Phaser.GameObjects.Graphics;
   private labels: Phaser.GameObjects.Text[] = [];
   private positions: { x: number; y: number }[] = [];
 
   create() {
+    this.background = this.add.graphics();
     this.art = this.add.graphics();
-    this.labels = ['A', 'B'].map(text => this.add.text(0, 0, text, {
+    this.labels = ['▲ A', '◆ B'].map(text => this.add.text(0, 0, text, {
       fontFamily: 'monospace', fontStyle: 'bold', fontSize: '18px', color: '#ffffff'
     }).setOrigin(0.5).setDepth(1));
   }
 
   update(_time: number, delta: number) {
     const art = this.art;
-    if (!art) return;
+    if (!art || !this.background) return;
     art.clear();
-    art.fillStyle(0x171d24).fillRect(0, 0, 960, 440);
-    for (let x = 0; x < 960; x += 96) {
-      art.fillStyle(0x202a32).fillRect(x + 9, 41, 5, 365);
-      art.fillStyle(0x12171d).fillRect(x + 34, 87, 42, 166);
-      art.fillStyle(0x26343e).fillRect(x + 36, 90, 38, 5);
-      art.fillStyle(0x7d653e).fillRect(x + 43, 107, 12, 3);
+    if (this.layout !== this.arena) {
+      this.background.clear();
+      if (this.arena) paintFactory(this.background, this.arena);
+      this.layout = this.arena;
+      this.positions = [];
     }
-    for (const [x, y, w, h] of this.arena?.blocks ?? []) {
-      art.fillStyle(0x37424b).fillRect(x, y, w, h);
-      art.fillStyle(0x788791).fillRect(x, y, w, 3);
-      art.fillStyle(0x242c32).fillRect(x, y + h - 4, w, 4);
-      for (let tile = x + 12; tile < x + w - 4; tile += 24) {
-        art.fillStyle(0x222a31).fillRect(tile, y + 6, 3, 3);
-      }
-    }
+    if (this.arena) lights(art, this.arena, _time);
     for (const [x, y] of this.arena?.chargers ?? []) {
       art.fillStyle(0x77d6a0, 0.18).fillRect(x - 20, y - 25, 40, 35);
       art.fillStyle(0x77d6a0).fillRect(x - 18, y + 9, 36, 3);
@@ -78,7 +76,7 @@ export class ArenaScene extends Phaser.Scene {
       art.fillStyle(0xe4f6ff).fillRect(x + bot.facing * 3 - 1, y - 11, 2, 3);
       art.fillStyle(0x36434c).fillRect(x - 11, y + 6, 22, 6);
       art.fillStyle(colors[i]).fillRect(x + (bot.facing > 0 ? 8 : -15), y, 7, 4);
-      this.labels[i].setVisible(true).setPosition(x, y - 25);
+      this.labels[i].setVisible(true).setPosition(Phaser.Math.Clamp(x, 20, 940), y - 25);
     });
   }
 }

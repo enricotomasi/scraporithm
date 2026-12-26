@@ -135,3 +135,72 @@ def test_history_limit_and_shared_storage(tmp_path, monkeypatch):
         assert db.execute("SELECT COUNT(*) FROM history WHERE owner='owner_a'").fetchone()[0] == 10
         assert db.execute("SELECT points FROM profiles WHERE id='owner_a'").fetchone()[0] == 3
         assert db.execute("SELECT points FROM profiles WHERE id='owner_b'").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("debug", [False, True])
+def test_private_live_and_replay(live, debug):
+    with (httpx.Client(base_url=live, trust_env=False) as a,
+          httpx.Client(base_url=live, trust_env=False) as b,
+          httpx.Client(base_url=live, trust_env=False) as spectator):
+        register(a, "trace_a")
+        register(b, "trace_b")
+        spectator.get("/api/session").raise_for_status()
+        def program(tag):
+            return {"debug": debug, "code": f"""def turno(robot):
+    local_{tag} = "private_{tag}"
+    robot.memoria["secret"] = "hidden_{tag}"
+    robot.salta()
+    print("console_{tag}")
+"""}
+        a.post("/api/queue", json=program("alpha")).raise_for_status()
+        key = b.post("/api/queue", json=program("beta")).raise_for_status().json()["match"]
+        assert spectator.post(f"/api/debug/{key}/0?enabled=true").status_code == 404
+        assert b.post(f"/api/debug/{key}/0?enabled=true").status_code == 404
+        with stream(a, live, key) as ca, stream(b, live, key) as cb, stream(spectator, live, key) as cs:
+            packets_a, packets_b, public = finish(ca), finish(cb), finish(cs)
+        assert not any(word in json.dumps(public) for word in ("alpha", "beta", '"debug"', '"memory"'))
+        assert spectator.get(f"/api/replay/{key}").status_code == 404
+        for client, packets, slot, own, other in (
+            (a, packets_a, "0", "alpha", "beta"), (b, packets_b, "1", "beta", "alpha")
+        ):
+            assert other not in json.dumps(packets)
+            assert packets[0]["sources"] == {slot: program(own)["code"]}
+            assert any("debug" in packet["frame"] for packet in packets) == debug
+            client.post("/api/versions", json={"name": "new", "code": "def turno(robot): pass"}).raise_for_status()
+            record = client.get(f"/api/replay/{key}").raise_for_status().json()
+            assert other not in json.dumps(record)
+            assert record["sources"] == packets[0]["sources"]
+            turns = [f for f in record["frames"] if "turn" in f]
+            assert [f["turn"] for f in turns] == list(range(0, 90, 5))
+            assert all(("debug" in f) == debug for f in turns)
+            if debug:
+                for frame in turns:
+                    trace = frame["debug"][slot]["trace"]
+                    assert trace["locals"]["turno"]["local_" + own] == "private_" + own
+                    assert trace["lines"][-1][0] == 5
+
+
+def test_private_storage_and_legacy(tmp_path, monkeypatch):
+    from server.storage import pack, restore
+    monkeypatch.setenv("SCRAP_DB", str(tmp_path / "old.sqlite3"))
+    initialize()
+    players = tuple(Player(tag, tag, "source_" + tag, ("standard",), True) for tag in ("alpha", "beta"))
+    with database() as db:
+        db.executemany("INSERT INTO profiles(id,name,password) VALUES (?,?,?)",
+                       [(p.identity, p.identity, "unused") for p in players])
+    frame = {"turn": 0, "winner": "A", "events": [{"bot": 0, "message": "alpha"}]}
+    retain("shared", players, {"seed": 3, "frames": [frame]},
+           [{0: {"error": "alpha"}}, {0: {"error": "beta"}}])
+    import gzip
+    with database() as db:
+        rows = db.execute("SELECT payload, private_events FROM replays JOIN history ON id=match ORDER BY owner").fetchall()
+        assert len(rows) == 2
+        for row, tag, other in zip(rows, ("alpha", "beta"), ("beta", "alpha")):
+            assert tag not in gzip.decompress(row["payload"]).decode()
+            result = restore(row)
+            assert other not in json.dumps(result)
+            assert tag in json.dumps(result["frames"][0]["debug"])
+    legacy = restore({"payload": pack({"frames": [{"events": []}]}),
+                      "private_events": pack({"0": [{"bot": 0, "message": "legacy"}]})})
+    assert legacy["frames"][0]["events"][0]["message"] == "legacy"
+    assert not legacy["sources"] and "debug" not in legacy["frames"][0]

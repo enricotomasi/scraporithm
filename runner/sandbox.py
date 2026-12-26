@@ -9,6 +9,8 @@ import time
 
 import wasmtime
 
+from runner.protocol import validate
+
 ROOT = Path(__file__).resolve().parents[1]
 MAX_CODE = 12_000
 
@@ -22,6 +24,7 @@ class Sandbox:
         self.engine = wasmtime.Engine(config)
         self.module = wasmtime.Module.from_file(self.engine, self.runtime / "python.wasm")
         self.guest = (ROOT / "runner/guest.py").read_text()
+        self.tracer = (ROOT / "runner/tracing.py").read_text()
         threading.Thread(target=self._clock, daemon=True).start()
 
     def _clock(self):
@@ -29,18 +32,18 @@ class Sandbox:
             time.sleep(0.01)
             self.engine.increment_epoch()
 
-    def decide(self, code, state, memory):
+    def decide(self, code, state, memory, debug=False):
         if len(code.encode()) > MAX_CODE:
             return {"error": "Script troppo grande"}
         config = wasmtime.WasiConfig()
         config.argv = ["python", "-P", "-s", "-S", "-B", "-c",
-                       "import sys; sys.path[:]=['/lib'];\n" + self.guest]
+                       "import sys; sys.path[:]=['/lib'];\n" + (self.tracer if debug else "") + self.guest]
         config.env = [("PYTHONPATH", "/lib"), ("PYTHONHASHSEED", "0")]
         config.preopen_dir(str(self.runtime / "lib"), "/lib",
                            wasmtime.DirPerms.READ_ONLY, wasmtime.FilePerms.READ_ONLY)
         with tempfile.TemporaryDirectory(dir=os.getenv("SCRAP_TMP", ROOT / ".runtime")) as directory:
             input_path = Path(directory) / "input.json"
-            input_path.write_text(repr({"code": code, "state": state, "memory": memory}))
+            input_path.write_text(repr({"code": code, "state": state, "memory": memory, "debug": debug}))
             config.stdin_file = str(input_path)
             output_path = Path(directory) / "output"
             config.stdout_file = str(output_path)
@@ -65,23 +68,8 @@ class Sandbox:
                 if len(output) > 8192:
                     raise ValueError
                 result = ast.literal_eval(output.decode())
-                if not isinstance(result, dict):
-                    raise ValueError
-                if "error" in result:
-                    return {"error": str(result["error"])[:300], "log": self._log(result)}
-                actions = result.get("actions")
-                memory = result.get("memory")
-                if not isinstance(actions, dict) or not isinstance(memory, dict):
-                    raise ValueError
-                if len(json.dumps(memory, allow_nan=False)) > 1024:
-                    raise ValueError
-                return {"actions": json.loads(json.dumps(actions, allow_nan=False)),
-                        "memory": json.loads(json.dumps(memory, allow_nan=False)), "log": self._log(result)}
+                return validate(result, code, debug)
             except wasmtime.Trap:
                 return {"error": "Limite WASI raggiunto o esecuzione interrotta"}
             except (wasmtime.WasmtimeError, ValueError, SyntaxError, UnicodeError, TypeError, RecursionError):
                 return {"error": "Esecuzione WASI fallita o risposta non valida"}
-
-    @staticmethod
-    def _log(result):
-        return str(result.get("log", ""))[:512]

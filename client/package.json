@@ -1,14 +1,21 @@
 {
   "name": "scraporithm-client",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "scripts": {"dev": "vite --host 0.0.0.0", "build": "tsc --noEmit && vite build"},
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build"
+  },
   "dependencies": {
     "@codemirror/lang-python": "6.2.1",
     "@codemirror/theme-one-dark": "6.1.3",
     "codemirror": "6.0.2",
     "phaser": "3.90.0"
   },
-  "devDependencies": {"typescript": "5.9.3", "vite": "7.3.1"}
+  "devDependencies": {
+    "playwright-core": "1.58.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  }
 }

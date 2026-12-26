@@ -37,3 +37,9 @@ def turno(robot):
 ```
 
 Il pulsante **Prova codice** esegue un turno WASI sull’arena di prova e mostra intenzioni, messaggi o errori. Un errore esclude le intenzioni del turno e ferma il movimento. Otto errori consecutivi chiudono la partita con sconfitta del bot, o pareggio se i due raggiungono il limite insieme. L’output della console è privato e limitato a 512 caratteri per turno. Gli spettatori vedono le azioni effettive nella telemetria dell’arena.
+
+## Leggere il debugger
+
+Il tick indicato è quello di inizio della decisione. Il sorgente mostra l’ultima riga rilevata da CPython, anche nelle funzioni ausiliarie. Le ultime otto righe tracciate includono numero e nome della funzione. Il pannello mostra al massimo due funzioni e sei variabili per funzione, raccolte all’uscita o durante un’eccezione. Sono ammessi valori semplici come numeri finiti, booleani, stringhe di massimo 48 caratteri e `None`. I nomi che iniziano con `_` e gli oggetti complessi sono esclusi. Le intenzioni sono le richieste del programma, mentre il pannello delle azioni mostra ciò che il motore ha applicato.
+
+Ogni turno ha un budget di 256 eventi CPython per il debugger. Quando viene raggiunto, la traccia si ferma e il programma continua entro i limiti WASI. In caso di timeout o interruzione forzata il pannello può mostrare soltanto l’errore. I turni eseguiti a debugger spento non hanno dettagli ricostruibili. Cambiare l’interruttore durante il combattimento ha effetto dalle prossime decisioni.

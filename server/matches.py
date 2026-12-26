@@ -17,6 +17,7 @@ class Player:
     profile: str | None
     code: str
     weapons: tuple[str, ...]
+    debug: bool = False
 
 
 @dataclass
@@ -32,6 +33,22 @@ class Match:
     replay: dict | None = None
     changed: asyncio.Event = field(default_factory=asyncio.Event)
 
+    tracing: list[bool] = field(init=False)
+    turns: list[dict] = field(default_factory=lambda: [{}, {}])
+
+    def __post_init__(self):
+        self.tracing = [p.debug for p in self.players]
+
+    def owned(self, identity):
+        return [i for i, p in enumerate(self.players) if identity and p.identity == identity]
+
+    def sources(self, identity):
+        return {i: self.players[i].code for i in self.owned(identity)}
+
+    def replay_for(self, identity):
+        frames = [self.frame_for(identity, frame) for frame in self.replay["frames"]]
+        return {**self.replay, "frames": frames, "sources": self.sources(identity)}
+
     def publish(self, frame):
         self.latest = {**frame, "phase": self.phase}
         self.changed.set()
@@ -39,7 +56,12 @@ class Match:
 
     def frame_for(self, identity, frame):
         events = [event for event in frame["events"] if self.players[event["bot"]].identity == identity]
-        return {**frame, "events": events}
+        visible = {**frame, "events": events}
+        turn = frame.get("turn")
+        debug = {i: self.turns[i][turn] for i in self.owned(identity) if turn in self.turns[i]}
+        if debug:
+            visible["debug"] = debug
+        return visible
 
 
 class Coordinator:
@@ -62,6 +84,7 @@ class Coordinator:
         finished = [key for key, match in self.matches.items() if match.finished_at is not None]
         for key in finished[:-4]:
             self.matches[key].replay = None
+            self.matches[key].turns = [{}, {}]
         for key in finished:
             match = self.matches[key]
             if now - match.finished_at > 600:
@@ -123,20 +146,27 @@ class Coordinator:
         match.phase = "in corso"
         match.publish(frames[0])
         loop = asyncio.get_running_loop()
-        deadline = loop.time()
+        started = loop.time()
         errors = [0, 0]
         events = []
         while game.winner is None:
-            if game.tick % self.interval == 0:
+            decision = game.tick % self.interval == 0
+            if decision:
+                turn = game.tick
+                tracing = match.tracing.copy()
                 game.sensors = [game.observe(i) for i in range(2)]
                 for i, player in enumerate(match.players):
                     bot = game.bots[i]
                     result = await asyncio.to_thread(
-                        self.sandbox.decide, player.code, game.sensors[i], bot.memory)
+                        self.sandbox.decide, player.code, game.sensors[i], bot.memory, tracing[i])
+                    if tracing[i]:
+                        match.turns[i][turn] = {key: result[key] for key in ("actions", "trace", "error")
+                                                if key in result}
                     if "error" in result:
                         errors[i] += 1
                         bot.move = 0
-                        bot.action = "turno saltato"
+                        bot.action = "attesa"
+                        bot.moves = []
                     else:
                         errors[i] = 0
                         bot.memory = result["memory"]
@@ -147,17 +177,20 @@ class Coordinator:
                     game.winner = "pareggio" if errors[0] == errors[1] else "B" if errors[0] > errors[1] else "A"
             if game.winner is None:
                 game.step()
-            if game.tick % 2 == 0 or game.winner:
-                frames.append(game.frame(events))
+            if decision or game.tick % 2 == 0 or game.winner:
+                frame = game.frame(events)
+                if decision:
+                    frame["turn"] = turn
+                frames.append(frame)
                 events.clear()
                 if not game.winner:
                     match.publish(frames[-1])
-            deadline = max(deadline + 1 / HZ, loop.time())
+            deadline = started + game.tick / HZ
             await asyncio.sleep(max(0, deadline - loop.time()))
         replay = {"id": match.id, "engine": VERSION, "hz": HZ, "seed": match.seed,
                   "arena": game.map, "frames": frames}
         if any(player.profile for player in match.players):
-            await asyncio.to_thread(retain, match.id, match.players, replay)
+            await asyncio.to_thread(retain, match.id, match.players, replay, match.turns)
         match.replay = replay
         match.phase = "conclusa"
         match.publish(frames[-1])

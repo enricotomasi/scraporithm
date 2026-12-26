@@ -27,6 +27,7 @@
             <h2>Equipaggiamento</h2><fieldset id="weapons"><legend>Armi · massimo due</legend></fieldset>
             <label>Avversario <select id="opponent"><option value="semplice">Semplice</option><option value="difensiva">Difensivo</option><option value="aggressiva">Aggressivo</option></select></label>
             <label>Seed arena <input id="seed" type="number" min="0" max="4294967295" placeholder="Casuale"></label>
+            <label class="trace-option"><input id="trace" type="checkbox"> Registra debugger Python</label>
             <button id="train" class="primary">Avvia allenamento <span>↗</span></button>
             <button id="queue">Pronto per il multiplayer</button>
           </article>
@@ -55,8 +56,9 @@
       <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite"></p></div><button id="back">Torna all’officina</button></div>
       <div class="panel arena-panel"><div id="game"></div></div>
       <div class="stats-grid" id="stats"></div>
+      <div class="stats-grid" id="debuggers" hidden></div>
       <div class="stats-grid"><article class="panel sensor"><h2>Vista robot A</h2><canvas id="sensor-a" width="480" height="220"></canvas></article><article class="panel sensor"><h2>Vista robot B</h2><canvas id="sensor-b" width="480" height="220"></canvas></article></div>
-      <div id="replay-controls" class="panel editor-tools" hidden><button id="play">Pausa</button><input id="seek" type="range" min="0" value="0" aria-label="Avanzamento replay"><select id="speed" aria-label="Velocità replay"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="use-seed">Prova questo seed</button></div>
+      <div id="replay-controls" class="panel editor-tools" hidden><button id="play">Pausa</button><button id="step">Turno successivo</button><input id="seek" type="range" min="0" value="0" aria-label="Avanzamento replay"><select id="speed" aria-label="Velocità replay"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="use-seed">Prova questo seed</button></div>
       <button id="open-replay" hidden>Riproduci incontro</button>
       <article class="panel console battle-console"><h2>Registro</h2><pre id="events"></pre></article>
     </section>
