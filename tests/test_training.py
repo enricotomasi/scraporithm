@@ -31,7 +31,7 @@ def decide(worker, program, state, memory=None):
     return decision
 
 
-@pytest.mark.parametrize("program", [PREVIOUS, SIMPLE], ids=["v02", "v03"])
+@pytest.mark.parametrize("program", [PREVIOUS, SIMPLE], ids=["v02", "attuale"])
 def test_depot_stall(worker, program):
     game = Game(8, STANDARD)
     assert game.map["theme"] == "deposito"
@@ -118,3 +118,39 @@ def test_hard_remembers_seen_target_and_seeks_observed_charger(worker):
     retreat = decide(worker, code, state, seen["memory"])
     assert retreat["memory"]["nemico"] == 720
     assert retreat["actions"]["move"] == "destra"
+
+
+@pytest.mark.parametrize("level", BOTS)
+def test_reported_depot_seed_repositions_in_wasi(worker, level):
+    # The reported match stopped on the ground around x=444/556. In the
+    # original script both robots deliberately stopped as soon as visible
+    # and easy training ended with both at zero HP. The arena is traversable.
+    game = Game(1291577648, STANDARD, 30)
+    assert game.map["theme"] == "deposito"
+    positions = [set(), set()]
+    while not game.winner and game.tick <= 220:
+        inputs = [game.observe(i) for i in range(2)]
+        for i, program in enumerate((SIMPLE, BOTS[level])):
+            bot = game.bots[i]
+            result = decide(worker, program, inputs[i], bot.memory)
+            bot.memory = result["memory"]
+            game.apply(i, result["actions"])
+            if game.tick >= 100:
+                positions[i].add(bot.x)
+        for _ in range(5):
+            game.step()
+            if game.winner:
+                break
+    assert all(len(pos) >= 2 for pos in positions), positions
+    assert all(max(pos) - min(pos) >= 20 for pos in positions), positions
+
+
+def test_example_prefers_clearable_obstacle_before_reversing(worker):
+    game = Game(1291577648, STANDARD)
+    state = game.observe(0)
+    state["scan"]["distanza_ostacolo"] = 16
+    state["energia"] = 100
+    result = decide(worker, SIMPLE, state, {"x": state["x"], "verso": 1})
+    assert result["actions"] == {"move": "destra", "jump": True}
+    result = decide(worker, SIMPLE, state, {"x": state["x"], "verso": 1, "tentativi": 2})
+    assert result["actions"] == {"move": "sinistra"}

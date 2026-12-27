@@ -51,6 +51,7 @@ def turno(robot):
             return
 
     if vista.visibile:
+        m["tentativi"] = 0
         dx = vista.x - robot.x
         verso = 1 if dx > 0 else -1
         m["avanti"] = verso
@@ -59,7 +60,12 @@ def turno(robot):
             if caso < 0.17:
                 cammina(robot, 0)
                 return
-            cammina(robot, verso if distanza > 150 else 0)
+            passo = verso if distanza > 150 else 0
+            if passo == 0 and m.get("sosta", 0) >= 3:
+                passo = -verso
+            m["sosta"] = 0 if passo else m.get("sosta", 0) + 1
+            cammina(robot, passo)
+            m["cammina"] = passo != 0
             robot.mira(vista)
             if pronto:
                 robot.spara()
@@ -88,6 +94,11 @@ def turno(robot):
             if robot.a_terra and robot.energia > 32 and (ferito or vicino):
                 robot.salta()
             robot.mira(vista)
+        # Dopo una breve sosta cambio posizione, senza movimento forzato
+        # quando la strategia sceglie attivamente di ricaricarsi.
+        if passo == 0 and m.get("sosta", 0) >= 3:
+            passo = -verso
+        m["sosta"] = 0 if passo else m.get("sosta", 0) + 1
         cammina(robot, passo)
         m["cammina"] = passo != 0
         if pronto:
@@ -97,11 +108,20 @@ def turno(robot):
     m.pop("ultimo", None)
     if LIVELLO == 3 and m["ricordo"]:
         avanti = 1 if m["nemico"] > robot.x else -1
-    if fermo and robot.a_terra:
+    m["sosta"] = 0
+    tentativi = m.get("tentativi", 0) if fermo else 0
+    # Prima tento un salto nella direzione del muro rilevato; cambio
+    # strada solo se non posso superarlo oppure i salti non bastano.
+    vicino = vicino and robot.direzione == avanti
+    if fermo and robot.a_terra and (not vicino or robot.energia <= 20 or tentativi >= 2):
         avanti = -avanti
+        vicino = False
+        tentativi = 0
     if robot.x < 32 or robot.x > 928:
         avanti = 1 if robot.x < 32 else -1
+        vicino = vicino and robot.direzione == avanti
     m["avanti"] = avanti
+    m["tentativi"] = tentativi
     if LIVELLO == 1 and caso < 0.12:
         cammina(robot, 0)
         return
@@ -110,3 +130,5 @@ def turno(robot):
     if robot.a_terra and robot.energia > 20:
         if vicino or (LIVELLO >= 2 and stile > 0.5 and caso < 0.09):
             robot.salta()
+            if vicino:
+                m["tentativi"] += 1

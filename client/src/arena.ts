@@ -19,6 +19,7 @@ export interface Frame extends Turn {
   tick: number; time: number; bots: Robot[]; sensors: Sensor[];
   bullets: [number, number, number][]; events: { bot: number; message: string }[];
   winner: string | null; phase?: string; countdown?: number;
+  finish_reason?: "tempo_scaduto" | "ko" | "doppio_ko" | "errore_script" | null;
 }
 export const colors = [0xff765f, 0x64c6fa];
 export class ArenaScene extends Phaser.Scene {
@@ -89,7 +90,11 @@ export function paintSensor(canvas: HTMLCanvasElement, sensor: Sensor | undefine
   if (!sensor) return;
   const x = sensor.x / 2, y = sensor.y / 2;
   const rays = sensor.scan.raggi;
-  ctx.strokeStyle = '#344b40';
+  // Keep the minimap legible at its compact overlay dimensions.
+  const scale = canvas.clientWidth > 0 ? canvas.clientWidth / canvas.width : 1;
+  const point = Math.max(3, 1.5 / scale);
+  ctx.strokeStyle = '#536e62';
+  ctx.lineWidth = Math.max(1, .6 / scale);
   ctx.beginPath();
   for (const [rx, ry] of rays) {
     ctx.moveTo(x, y);
@@ -98,19 +103,21 @@ export function paintSensor(canvas: HTMLCanvasElement, sensor: Sensor | undefine
   ctx.stroke();
   ctx.fillStyle = '#9baf9e';
   for (const [rx, ry, solid] of rays) {
-    if (solid) ctx.fillRect(rx / 2 - 1, ry / 2 - 1, 3, 3);
+    if (solid) ctx.fillRect(rx / 2 - point / 2, ry / 2 - point / 2, point, point);
   }
   ctx.fillStyle = '#77d6a0';
   for (const [px, py] of sensor.scan.ricariche ?? []) {
     ctx.fillRect(px / 2 - 4, py / 2 - 1, 8, 2);
     ctx.fillRect(px / 2 - 1, py / 2 - 4, 2, 8);
   }
-  ctx.font = 'bold 12px monospace';
+  ctx.font = 'bold ' + Math.max(12, 10 / scale) + 'px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#' + colors[index].toString(16);
-  ctx.fillText('AB'[index], x - 4, y);
+  ctx.fillText('AB'[index], Math.max(point * 2, Math.min(480 - point * 2, x)), Math.max(point * 2, Math.min(220 - point * 2, y)));
   const target = sensor.scan;
   if (target.visibile && target.x !== undefined && target.y !== undefined) {
     ctx.fillStyle = '#' + colors[1 - index].toString(16);
-    ctx.fillText('AB'[1 - index], target.x / 2 - 4, target.y / 2);
+    ctx.fillText('AB'[1 - index], Math.max(point * 2, Math.min(480 - point * 2, target.x / 2)), Math.max(point * 2, Math.min(220 - point * 2, target.y / 2)));
   }
 }

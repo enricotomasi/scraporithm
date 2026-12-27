@@ -41,6 +41,7 @@ let shownIndex = -1;
 let lastFrame = 0;
 let lastEventTick = -1;
 let lastActions: string[] = [];
+let showPov = true;
 
 async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch('/api' + path, {
@@ -183,6 +184,8 @@ function startView(mode: string) {
   el('replay-controls').hidden = true;
   el('open-replay').hidden = true;
   el('battle-info').textContent = 'Connessione…';
+  el('battle-clock').hidden = true;
+  updatePov();
   show('battle');
   if (!game) game = new Phaser.Game({
     type: Phaser.CANVAS, parent: 'game', width: 960, height: 440,
@@ -212,13 +215,39 @@ function statCard(index: number) {
   return card;
 }
 
+function updatePov() {
+  el('pov-overlay').hidden = !showPov;
+  el('toggle-pov').setAttribute('aria-pressed', String(showPov));
+  el('toggle-pov').textContent = showPov ? 'Nascondi viste' : 'Mostra viste';
+  if (showPov && scene.frame) {
+    paintSensor(el('sensor-a'), scene.frame.sensors?.[0], 0);
+    paintSensor(el('sensor-b'), scene.frame.sensors?.[1], 1);
+  }
+}
+
+function timeLabel(seconds: number) {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return Math.floor(whole / 60).toString().padStart(2, '0') + ':' + (whole % 60).toString().padStart(2, '0');
+}
+
 function draw(frame: Frame, arena?: Arena, seed?: number) {
   if (arena && !scene.arena) scene.arena = arena;
-  const status = frame.winner ? (frame.winner === 'pareggio' ? 'Pareggio' : 'Vince il robot ' + frame.winner) :
+  const reason = frame.finish_reason ? {
+    tempo_scaduto: 'tempo scaduto', doppio_ko: 'doppio KO', ko: 'KO', errore_script: 'errori di esecuzione'
+  }[frame.finish_reason] : '';
+  const status = frame.winner ? (frame.winner === 'pareggio' ? 'Pareggio' : 'Vince il robot ' + frame.winner)
+      + (reason ? ' · ' + reason : '') :
     frame.countdown ? 'Avvio tra ' + frame.countdown + ' s' :
-      frame.phase && frame.phase !== 'in corso' ? frame.phase : frame.time.toFixed(1) + ' s';
+      frame.phase && frame.phase !== 'in corso' ? frame.phase : 'In corso';
   const title = scene.arena ? theme(scene.arena).name + ' · ' : '';
-  el('battle-info').textContent = title + status + (seed === undefined ? '' : ' · Seed ' + seed);
+  const info = title + status + (seed === undefined ? '' : ' · Seed ' + seed);
+  if (el('battle-info').textContent !== info) el('battle-info').textContent = info;
+  const clock = el('battle-clock');
+  clock.hidden = !Number.isFinite(frame.time);
+  if (!clock.hidden) {
+    const time = timeLabel(frame.time);
+    if (clock.textContent !== time) clock.textContent = time;
+  }
   if (!frame.bots) return;
   scene.frame = frame;
   const stats = el('stats');
@@ -235,8 +264,10 @@ function draw(frame: Frame, arena?: Arena, seed?: number) {
     if (details) details.textContent = 'Scudo ' + (bot.shield ? 'attivo' : 'spento') + ' · ' +
       bot.weapons[bot.slot] + ' · Ricarica ' + (bot.cooldown / 30).toFixed(2) + ' s · ' + bot.action;
   });
-  paintSensor(el('sensor-a'), frame.sensors?.[0], 0);
-  paintSensor(el('sensor-b'), frame.sensors?.[1], 1);
+  if (showPov) {
+    paintSensor(el('sensor-a'), frame.sensors?.[0], 0);
+    paintSensor(el('sensor-b'), frame.sensors?.[1], 1);
+  }
   if (frame.tick !== lastEventTick) {
     const log = el('events');
     const actions = frame.bots.flatMap((bot, index) => bot.action === lastActions[index] ? [] :
@@ -372,6 +403,7 @@ async function showProfile() {
 
 on('workshop-nav', () => show('workshop'));
 on('back', () => show('workshop'));
+on('toggle-pov', () => { showPov = !showPov; updatePov(); });
 on('lobby-nav', async () => { show('lobby'); await poll(); });
 on('profile-nav', showProfile);
 on('reset-example', () => {

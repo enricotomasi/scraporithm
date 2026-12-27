@@ -35,10 +35,10 @@ export function paintFactory(g: Graphics, arena: Arena) {
     if (arena.theme === 'deposito') {
       for (let level = 0; level <= (x / 160) % 3 + 1; level++) {
         const y = 340 - level * 63;
-        g.fillStyle([0x713f36, 0x345368, 0x61553c][(level + x / 160) % 3]).fillRect(x + 4, y, 152, 60);
+        g.fillStyle([0x713f36, 0x345368, 0x61553c][(level + x / 160) % 3], .68).fillRect(x + 4, y, 152, 60);
         for (let i = 12; i < 151; i += 12)
           g.fillStyle(0x0d1520, .35).fillRect(x + i, y + 4, 6, 52);
-        g.fillStyle(0xcfbfa1, .5).fillRect(x + 17, y + 12, 21, 8);
+        g.fillStyle(0xcfbfa1, .24).fillRect(x + 17, y + 12, 21, 8);
       }
     } else if (arena.theme === 'laboratorio') {
       g.fillStyle(0x0e1828).fillRoundedRect(x + 31, 111, 98, 248, 28);
@@ -63,9 +63,9 @@ export function paintFactory(g: Graphics, arena: Arena) {
         g.fillStyle(0x994832).fillRect(x + 85, y, 50, 10);
       g.lineStyle(6, wall).lineBetween(x, 306, x + 160, 181);
     }
-    g.fillStyle(0x131a22).fillRect(x + 3, 355, 45, 54);
-    g.fillStyle(light, .65).fillRect(x + 9, 362, 32, 13);
-    g.fillStyle(wall).fillRect(x + 12, 367, 16, 3);
+    g.fillStyle(0x131a22, .58).fillRect(x + 3, 355, 45, 54);
+    g.fillStyle(light, .22).fillRect(x + 9, 362, 32, 13);
+    g.fillStyle(wall, .5).fillRect(x + 12, 367, 16, 3);
   }
   g.fillStyle(0x0b121e, .46).fillRect(0, 0, 960, 440);
   for (let x = 0; x < 960; x += 96) {

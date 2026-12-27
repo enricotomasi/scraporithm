@@ -5,7 +5,7 @@ import logging
 import os
 import secrets
 
-from engine.game import Game, HZ, VERSION
+from engine.game import DEFAULT_DURATION, Game, HZ, VERSION
 from server.storage import retain
 
 LOGGER = logging.getLogger(__name__)
@@ -67,7 +67,7 @@ class Match:
 class Coordinator:
     def __init__(self, sandbox):
         self.sandbox = sandbox
-        self.duration = max(1, min(180, int(os.getenv("SCRAP_DURATION", "150"))))
+        self.duration = max(1, min(180, int(os.getenv("SCRAP_DURATION", str(DEFAULT_DURATION)))))
         self.interval = max(1, min(15, int(os.getenv("SCRAP_DECISION_TICKS", "5"))))
         self.countdown = max(0, min(5, int(os.getenv("SCRAP_COUNTDOWN", "5"))))
         self.waiting = {}
@@ -147,18 +147,38 @@ class Coordinator:
         match.publish(frames[0])
         loop = asyncio.get_running_loop()
         started = loop.time()
+        ends_at = started + self.duration
         errors = [0, 0]
         events = []
         while game.winner is None:
+            # The simulation is fixed-step, but a slow guest must not extend
+            # the real duration of an arena indefinitely. No incomplete round
+            # is applied when the deadline expires while awaiting both robots.
+            if loop.time() >= ends_at:
+                game.timeout()
+                frames.append(game.frame(events))
+                break
             decision = game.tick % self.interval == 0
             if decision:
                 turn = game.tick
                 tracing = match.tracing.copy()
                 game.sensors = [game.observe(i) for i in range(2)]
-                for i, player in enumerate(match.players):
+                try:
+                    async with asyncio.timeout_at(ends_at):
+                        results = []
+                        for i, player in enumerate(match.players):
+                            results.append(await asyncio.to_thread(
+                                self.sandbox.decide, player.code, game.sensors[i], game.bots[i].memory, tracing[i]))
+                except TimeoutError:
+                    game.timeout()
+                    frames.append(game.frame(events))
+                    break
+                if loop.time() >= ends_at:
+                    game.timeout()
+                    frames.append(game.frame(events))
+                    break
+                for i, result in enumerate(results):
                     bot = game.bots[i]
-                    result = await asyncio.to_thread(
-                        self.sandbox.decide, player.code, game.sensors[i], bot.memory, tracing[i])
                     if tracing[i]:
                         match.turns[i][turn] = {key: result[key] for key in ("actions", "trace", "error")
                                                 if key in result}
@@ -175,10 +195,13 @@ class Coordinator:
                         events.append({"bot": i, "message": result.get("error") or result["log"]})
                 if max(errors) >= 8:
                     game.winner = "pareggio" if errors[0] == errors[1] else "B" if errors[0] > errors[1] else "A"
+                    game.finish_reason = "errore_script"
             if game.winner is None:
                 game.step()
             if decision or game.tick % 2 == 0 or game.winner:
                 frame = game.frame(events)
+                if not game.winner:
+                    frame["time"] = min(frame["time"], max(0, round(ends_at - loop.time(), 1)))
                 if decision:
                     frame["turn"] = turn
                 frames.append(frame)
@@ -186,7 +209,7 @@ class Coordinator:
                 if not game.winner:
                     match.publish(frames[-1])
             deadline = started + game.tick / HZ
-            await asyncio.sleep(max(0, deadline - loop.time()))
+            await asyncio.sleep(max(0, min(deadline, ends_at) - loop.time()))
         replay = {"id": match.id, "engine": VERSION, "hz": HZ, "seed": match.seed,
                   "arena": game.map, "frames": frames}
         if any(player.profile for player in match.players):

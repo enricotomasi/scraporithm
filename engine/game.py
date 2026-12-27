@@ -6,7 +6,8 @@ import random
 WIDTH, HEIGHT = 960, 440
 FLOOR = 406
 HZ = 30
-VERSION = "0.3.0"
+VERSION = "0.4.0"
+DEFAULT_DURATION = 150
 SIGHT = 420
 RADIUS = 12
 
@@ -172,7 +173,7 @@ def traversable(candidate):
 
 
 class Game:
-    def __init__(self, seed, loadouts, duration=150):
+    def __init__(self, seed, loadouts, duration=DEFAULT_DURATION):
         self.map = arena(seed)
         self.seed = seed
         self.bots = [
@@ -187,6 +188,7 @@ class Game:
         self.tick = 0
         self.end = round(duration * HZ)
         self.winner = None
+        self.finish_reason = None
         self.bullets = []
         self.sensors = [self.observe(i) for i in range(2)]
 
@@ -288,8 +290,17 @@ class Game:
         self.bullets = remaining
         self.tick += 1
         a, b = [bot.hp for bot in self.bots]
-        if self.tick >= self.end or min(a, b) == 0:
+        if min(a, b) == 0:
             self.winner = "A" if a > b else "B" if b > a else "pareggio"
+            self.finish_reason = "doppio_ko" if a == b == 0 else "ko"
+        elif self.tick >= self.end:
+            self.timeout()
+
+    def timeout(self):
+        """A non-elimination at the time limit is always a draw."""
+        if self.winner is None:
+            self.winner = "pareggio"
+            self.finish_reason = "tempo_scaduto"
 
     def frame(self, events=()):
         bots = []
@@ -298,7 +309,7 @@ class Game:
                          "hp": bot.hp, "energy": round(bot.energy, 1), "shield": bot.shield,
                          "weapons": bot.weapons, "slot": bot.slot, "cooldown": bot.cooldown,
                          "action": bot.action, "moves": bot.moves, "facing": bot.facing})
-        return {"tick": self.tick, "time": max(0, round((self.end - self.tick) / HZ, 1)),
+        return {"tick": self.tick, "time": 0 if self.finish_reason == "tempo_scaduto" else max(0, round((self.end - self.tick) / HZ, 1)),
                 "bots": bots, "sensors": self.sensors,
                 "bullets": [[round(x, 1), round(y, 1), owner] for x, y, _, _, owner, _ in self.bullets],
-                "events": list(events), "winner": self.winner}
+                "events": list(events), "winner": self.winner, "finish_reason": self.finish_reason}

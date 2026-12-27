@@ -1,4 +1,11 @@
-# Verifica Scraporithm 0.3.0
+# Verifica Scraporithm 0.4.0
+
+- Seed deposito segnalato: `1291577648`. Con l’esempio 0.3 contro Facile, i robot raggiungevano x=444 e x=556, si fermavano per la regola di distanza e concludevano per doppio KO dopo 222 tick (7,4 secondi simulati). Non era una collisione bloccante: l’armadietto in mezzo appartiene allo sfondo. Sono stati aggiunti test di riposizionamento dei due robot nei tre livelli usando il runner WASI reale, oltre alla prova che una cassa solida blocca vista e proiettili ma lo sfondo no.
+- Limite predefinito invariato di 150 secondi dopo il countdown: se nessun robot subisce un KO, il risultato è patta anche con integrità diversa. Il timer server include anche un limite in tempo reale; un turno incompleto non viene applicato allo scadere. Il risultato distingue KO, doppio KO, tempo scaduto ed errori del programma. Replay precedenti compatibili.
+- Viste sensori sovrapposte negli angoli superiori, con pulsante per nasconderle. Sfondo del deposito attenuato e legenda per distinguere decorazioni e ostacoli solidi.
+- Suite Python: 39 test passati, compresi privacy, replay, scadenza con guest lento e 1.000 arene percorribili. Build TypeScript/Vite completata. Suite Playwright con Chromium headless 147 completata: allenamento, multiplayer, spettatore, overlay, timer, replay e debugger attivo/disattivo, viewport desktop e mobile; prova touch iPhone 13 sul seed segnalato completata. Safari/iOS reale non verificato.
+
+## Verifica precedente · v0.3.0
 
 ## Allenamento adattivo
 

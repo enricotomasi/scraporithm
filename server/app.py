@@ -47,7 +47,7 @@ async def lifespan(app):
             runner.close()
 
 
-app = FastAPI(title="Scraporithm", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Scraporithm", version="0.4.0", lifespan=lifespan)
 
 
 def same_origin(request):

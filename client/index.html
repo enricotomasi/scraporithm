@@ -57,11 +57,16 @@
       <button id="logout" hidden>Esci</button><div id="unlocks" class="listing"></div><h2>Storico</h2><div id="history" class="listing"></div>
     </section>
     <section id="battle" hidden>
-      <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite"></p></div><button id="back">Torna all’officina</button></div>
-      <div class="panel arena-panel"><div id="game"></div></div>
+      <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite"></p><output id="battle-clock" role="timer" aria-label="Tempo rimanente" hidden></output></div><div class="battle-tools"><button id="toggle-pov" aria-pressed="true" aria-controls="pov-overlay">Viste robot</button><button id="back">Torna all’officina</button></div></div>
+      <div class="panel arena-panel"><div id="game"></div>
+        <aside id="pov-overlay" aria-label="Viste dei sensori dei robot">
+          <article class="pov sensor robot-0"><h2>Vista robot A ▲</h2><canvas id="sensor-a" width="480" height="220"></canvas></article>
+          <article class="pov sensor robot-1"><h2>Vista robot B ◆</h2><canvas id="sensor-b" width="480" height="220"></canvas></article>
+        </aside>
+      </div>
+      <p class="arena-legend">Casse con X e piattaforme: ostacoli solidi. Strutture scure sullo sfondo: decorazioni.</p>
       <div class="stats-grid" id="stats"></div>
       <div class="stats-grid" id="debuggers" hidden></div>
-      <div class="stats-grid"><article class="panel sensor"><h2>Vista robot A</h2><canvas id="sensor-a" width="480" height="220"></canvas></article><article class="panel sensor"><h2>Vista robot B</h2><canvas id="sensor-b" width="480" height="220"></canvas></article></div>
       <div id="replay-controls" class="panel editor-tools" hidden><button id="play">Pausa</button><button id="step">Turno successivo</button><input id="seek" type="range" min="0" value="0" aria-label="Avanzamento replay"><select id="speed" aria-label="Velocità replay"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="use-seed">Prova questo seed</button></div>
       <button id="open-replay" hidden>Riproduci incontro</button>
       <article class="panel console battle-console"><h2>Registro</h2><pre id="events"></pre></article>

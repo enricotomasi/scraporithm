@@ -171,7 +171,11 @@ def test_private_live_and_replay(live, debug):
             assert other not in json.dumps(record)
             assert record["sources"] == packets[0]["sources"]
             turns = [f for f in record["frames"] if "turn" in f]
-            assert [f["turn"] for f in turns] == list(range(0, 90, 5))
+            # A slow machine can reach the real-time deadline before
+            # tick 90. Every completed turn must still be recorded.
+            final = record["frames"][-1]
+            assert final["finish_reason"] == "tempo_scaduto" and 0 < final["tick"] <= 90
+            assert [f["turn"] for f in turns] == list(range(0, final["tick"], 5))
             assert all(("debug" in f) == debug for f in turns)
             if debug:
                 for frame in turns:
@@ -232,3 +236,35 @@ def test_training_privacy_and_version_comparison(live):
                     assert all("memory" not in data and "error" not in data
                                for data in frame["debug"].values())
         assert client.get("/api/versions").json()[0]["code"] == code
+
+
+def test_real_time_limit_does_not_wait_for_slow_guest(monkeypatch):
+    import asyncio
+    from server.matches import Coordinator, Match
+
+    class SlowGuest:
+        def decide(self, code, state, memory, debug):
+            if code == "slow":
+                time.sleep(1.6)
+            return {"actions": {"move": "destra"}, "memory": {"called": True}}
+
+    monkeypatch.setenv("SCRAP_COUNTDOWN", "0")
+    monkeypatch.setenv("SCRAP_DURATION", "1")
+    coordinator = Coordinator(SlowGuest())
+
+    async def run():
+        match = Match("slow-match", (
+            Player("one", None, "fast", ("standard",)),
+            Player("two", None, "slow", ("standard",)),
+        ), 1291577648, "training")
+        started = time.monotonic()
+        await coordinator.play(match)
+        assert time.monotonic() - started < 1.4
+        assert match.phase == "conclusa"
+        final = match.replay["frames"][-1]
+        assert final["winner"] == "pareggio" and final["finish_reason"] == "tempo_scaduto"
+        assert final["time"] == 0
+        # Both decisions must complete before applying either one.
+        assert final["tick"] == 0
+        assert all(bot["action"] == "attesa" for bot in final["bots"])
+    asyncio.run(run())

@@ -77,6 +77,32 @@ def test_determinism_and_end_rules():
     assert game.winner == "B"
 
 
+def test_time_limit_is_draw_even_with_different_integrity():
+    game = Game(9, LOADOUT, 1)
+    game.bots[0].hp = 10
+    for _ in range(29):
+        game.step()
+    assert game.winner is None
+    game.step()
+    assert game.frame()["time"] == 0
+    assert game.winner == "pareggio" and game.finish_reason == "tempo_scaduto"
+
+
+def test_ko_at_final_tick_and_double_ko_are_distinct_from_timeout():
+    for hp, winner, reason in (
+        ([0, 100], "B", "ko"), ([0, 0], "pareggio", "doppio_ko")
+    ):
+        game = Game(9, LOADOUT, 1)
+        for _ in range(29):
+            game.step()
+        for bot, value in zip(game.bots, hp):
+            bot.hp = value
+        game.step()
+        assert (game.winner, game.finish_reason) == (winner, reason)
+        game.timeout()
+        assert (game.winner, game.finish_reason) == (winner, reason)
+
+
 def test_thousand_arenas_two_physical_crossings():
     from engine.game import THEMES, traversable
     themes, sizes = set(), set()
@@ -91,3 +117,25 @@ def test_thousand_arenas_two_physical_crossings():
     blocked = arena(1)
     blocked["blocks"].append([460, 0, 40, FLOOR])
     assert not traversable(blocked)
+
+
+def test_depot_seed_background_is_not_a_solid_but_crates_are():
+    game = Game(1291577648, LOADOUT)
+    a, b = game.bots
+    assert game.map["theme"] == "deposito"
+    a.x, b.x = 444, 556
+    assert game.observe(0)["scan"]["visibile"]
+    game.apply(0, {"fire": True})
+    for _ in range(10):
+        game.step()
+    assert b.hp == 88  # The background locker is not in the collision map.
+
+    game = Game(1291577648, LOADOUT)
+    a, b = game.bots
+    a.x, b.x = 290, 370  # A real marked crate occupies x=320..340.
+    assert not game.observe(0)["scan"]["visibile"]
+    game.apply(0, {"fire": True})
+    for _ in range(10):
+        game.step()
+    assert b.hp == 100
+    assert not game.bullets

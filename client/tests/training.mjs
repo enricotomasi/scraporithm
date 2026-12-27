@@ -37,11 +37,15 @@ try {
   assert.equal(await draft(), custom);
   await restore(page, true);
   assert.equal(await draft(), example);
-  await page.selectOption('#opponent', 'difficile');
-  await page.fill('#seed', '8');
+  await page.selectOption('#opponent', 'facile');
+  await page.fill('#seed', '1291577648');
   await page.tap('#trace');
   await page.tap('#train');
   await page.waitForSelector('.executed');
+  await page.tap('#toggle-pov');
+  assert.equal(await page.locator('#pov-overlay').isVisible(), false);
+  await page.tap('#toggle-pov');
+  assert.equal(await page.locator('#pov-overlay').isVisible(), true);
   await mobile(page);
   assert.equal(await page.locator('.debug').count(), 1);
   assert.equal(await page.locator('.public-actions').count(), 1);

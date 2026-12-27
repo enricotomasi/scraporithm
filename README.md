@@ -1,4 +1,4 @@
-# Scraporithm · v0.3.0
+# Scraporithm · v0.4.0
 
 **Write code. Build bots. Watch them fight.**
 
@@ -10,7 +10,9 @@
 
 ### Workshop and training
 
-The starter program searches for the opponent, uses its front sensor to jump near obstacles and saves energy for combat. When it cannot make progress, it tries the opposite direction. The editor keeps the session draft and the profile's saved versions. **Ripristina esempio iniziale** (Restore starter example) asks for confirmation before replacing the editor contents.
+The starter program searches for the opponent, uses its front sensor to jump near obstacles and saves energy for combat. When it cannot make progress, it first attempts to cross the obstacle, then tries the opposite direction. It also repositions after brief stops during an encounter. The editor keeps the session draft and the profile's saved versions. **Ripristina esempio iniziale** (Restore starter example) asks for confirmation before replacing the editor contents.
+
+The two robot sensor views are compact overlays in the upper corners of the arena, with a single button to hide or show both.
 
 Training offers Easy, Medium and Hard difficulty. These are three levels of the same Python program, executed in the WASI runner with the same stats as the player's robot. Its strategy only uses its own robot's sensors and memory. Older API requests using the names `semplice`, `difensiva` and `aggressiva` are mapped to the new levels.
 
@@ -47,7 +49,7 @@ Open `http://localhost:3000`. Vite forwards `/api/*` and `/ws/*` to the server o
 npm --prefix client run build
 ```
 
-The development database is created at `data/scraporithm.sqlite3`. For a quick test, set `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` on the backend process. The match-end score follows simulated time.
+The development database is created at `data/scraporithm.sqlite3`. For a quick test, set `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` on the backend process. The default match limit is 150 seconds after the starting countdown. If the time expires without a knockout, the match is a draw, regardless of remaining integrity. The server also enforces a real-time deadline if simulation falls behind; the arena displays the remaining time and the result reason.
 
 For browser tests, use a dedicated local instance with `SCRAP_DURATION=7`, the default countdown and Chromium installed. With the frontend and backend running, execute `node client/tests/battle.mjs` and `node client/tests/training.mjs`. Set `CHROMIUM` to the executable path and `SCRAP_TEST_URL` to the test instance address if needed. The second test uses an iPhone 13 profile, viewport and touch input.
 
@@ -76,7 +78,9 @@ The backend is limited by default to 640 MiB and 1.25 CPU. The frontend is limit
 
 ### Officina e allenamento
 
-L'esempio iniziale cerca il nemico, usa il sensore frontale per saltare vicino a un ostacolo e conserva energia per combattere. Quando non avanza prova la direzione opposta. L'editor conserva la bozza della sessione e le versioni salvate del profilo. **Ripristina esempio iniziale** chiede conferma prima di sostituire il contenuto dell'editor.
+L'esempio iniziale cerca il nemico, usa il sensore frontale per saltare vicino a un ostacolo e conserva energia per combattere. Quando non avanza prova prima a superare l’ostacolo, poi cambia direzione. Durante il duello si riposiziona dopo brevi soste. L'editor conserva la bozza della sessione e le versioni salvate del profilo. **Ripristina esempio iniziale** chiede conferma prima di sostituire il contenuto dell'editor.
+
+Le viste dei sensori dei robot sono sovrapposte negli angoli superiori dell’arena; un pulsante consente di nasconderle e mostrarle.
 
 In allenamento puoi scegliere Facile, Medio o Difficile. Sono tre livelli dello stesso programma Python eseguito nel runner WASI con le stesse statistiche del giocatore. La strategia usa soltanto sensori e memoria del proprio robot. Le vecchie richieste API con i nomi `semplice`, `difensiva` e `aggressiva` vengono associate ai nuovi livelli.
 
@@ -113,7 +117,7 @@ Apri `http://localhost:3000`. Vite inoltra `/api/*` e `/ws/*` al server sulla po
 npm --prefix client run build
 ```
 
-Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prova rapida, imposta `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` sul processo backend. Il punteggio di fine partita segue il tempo simulato.
+Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prova rapida, imposta `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` sul processo backend. Il limite predefinito è 150 secondi dal termine del countdown. Se il tempo scade senza KO, la partita è patta indipendentemente dall’integrità residua. Il server impone anche un limite in tempo reale se la simulazione rallenta; nell’arena sono visibili il tempo rimasto e il motivo del risultato.
 
 Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs` e `node client/tests/training.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
 

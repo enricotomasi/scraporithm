@@ -18,6 +18,23 @@ const code = tag => 'def helper(x):\n    return x * 2\ndef turno(robot):\n    '+
 async function width(page) {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
 }
+async function overlay(page) {
+  await page.waitForSelector('#battle-clock');
+  assert.match(await page.locator('#battle-clock').innerText(), /^\d{2}:\d{2}$/);
+  assert.equal(await page.locator('#pov-overlay canvas').count(), 2);
+  assert.ok(await page.evaluate(() => {
+    const arena = document.querySelector('#game').getBoundingClientRect();
+    const [a, b] = Array.from(document.querySelectorAll('#pov-overlay .pov'), x => x.getBoundingClientRect());
+    return a.left >= arena.left && b.right <= arena.right && a.right < b.left &&
+      a.bottom < arena.top + arena.height * 0.45 && b.bottom < arena.top + arena.height * 0.45;
+  }));
+  await page.click('#toggle-pov');
+  assert.equal(await page.locator('#pov-overlay').isVisible(), false);
+  assert.equal(await page.locator('#toggle-pov').getAttribute('aria-pressed'), 'false');
+  await page.click('#toggle-pov');
+  assert.equal(await page.locator('#pov-overlay').isVisible(), true);
+  await width(page);
+}
 try {
   const a = await make(1360), b = await make(375), s = await make(375);
   for (const debug of [true,false]) {
@@ -26,6 +43,7 @@ try {
     await a.locator('#seed').fill(debug?'42':'1');
     await a.click('#train');
     await a.locator('#game canvas').waitFor();
+    await overlay(a);
     if (debug) {
       await a.waitForSelector('.executed');
       assert.match(await a.locator('#debuggers').innerText(),/turno.alpha = 22/);
@@ -55,10 +73,12 @@ try {
     await a.waitForSelector('#leave');
     await b.click('#queue');
     await a.waitForSelector('#battle canvas');
-    await b.waitForSelector('#battle canvas');
+    await b.waitForSelector('#game canvas');
+    await overlay(b);
     await s.click('#lobby-nav');
     await s.locator('#matches button').first().click();
     await s.waitForSelector('#stats .stat');
+    await overlay(s);
     assert.equal(await s.locator('#debuggers .debug').count(),0);
     assert.equal(await a.locator('#debuggers .debug').count(),1);
     assert.equal(await b.locator('#debuggers .debug').count(),1);
@@ -73,6 +93,10 @@ try {
     await width(b);
     await width(s);
     await Promise.all([finished(a),finished(b),finished(s)]);
+    for (const page of pages) {
+      assert.match(await page.innerText('#battle-info'), /Pareggio · tempo scaduto/);
+      assert.equal(await page.innerText('#battle-clock'), '00:00');
+    }
     await Promise.all(pages.map(page=>page.click('#back')));
     console.log('multiplayer and spectator mobile',debug);
   }

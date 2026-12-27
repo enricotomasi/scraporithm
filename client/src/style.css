@@ -71,7 +71,7 @@ dt { color: var(--accent); font-size: .79rem; }
 dd { margin: .25rem 0 .75rem; color: var(--muted); font-size: .84rem; line-height: 1.45; }
 .listing { display: grid; justify-items: start; gap: .55rem; margin: 1rem 0; }
 #account { max-width: 420px; }
-.arena-panel { overflow: hidden; }
+.arena-panel { overflow: hidden; position: relative; }
 #game { width: 100%; aspect-ratio: 960 / 440; }
 #game canvas { display: block; }
 .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: .7rem 0; }
@@ -133,3 +133,23 @@ progress { accent-color: var(--accent); }
   #battle .stat label { display: grid; width: 100%; margin-top: .3rem; }
   #battle .stat label + label { margin-left: 0; }
 }
+
+/* The small sensor cards sit above the ground route, and never capture
+   pointer/touch events. A single control clears the arena if desired. */
+#pov-overlay { position: absolute; inset: 0; display: flex; justify-content: space-between;
+  align-items: flex-start; padding: 1%; pointer-events: none; }
+.pov.sensor { width: clamp(90px, 20%, 208px); padding: .3rem .4rem; border-radius: 4px;
+  background: #10191ee8; box-shadow: 0 1px 5px #0007; }
+.pov h2 { font: 650 clamp(.62rem, 1.1vw, .8rem)/1.2 system-ui, sans-serif; color: #ede8dc; }
+.pov.sensor canvas { margin-top: .2rem; }
+#battle .battle-tools { align-items: center; gap: .4rem; }
+#toggle-pov[aria-pressed="true"] { border-color: var(--accent); }
+#battle-clock { font: bold 1.12rem/1 ui-monospace, monospace; color: var(--accent);
+  font-variant-numeric: tabular-nums; min-width: 5ch; }
+@media (max-width: 680px) {
+  .pov.sensor { width: 25%; min-width: 70px; padding: .16rem .25rem; }
+  .pov h2 { font-size: .59rem; }
+  #toggle-pov { font-size: .79rem; }
+}
+
+.arena-legend { margin: .35rem 0 0; font-size: .73rem; color: var(--muted); }
