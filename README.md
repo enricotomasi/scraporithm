@@ -1,14 +1,86 @@
 # Scraporithm · v0.3.0
 
-Due robot programmati in Python si affrontano in un’arena platform 2D. Apri l’officina come ospite, modifica il programma e avvia un allenamento. Per una partita online, apri due sessioni indipendenti e premi **Pronto per il multiplayer** in entrambe.
+**Write code. Build bots. Watch them fight.**
 
-## Officina e allenamento
+[Play online](https://scraporithm.enricotomasi.it/) · [Gioca online](https://scraporithm.enricotomasi.it/) · [English](#english) · [Italiano](#italiano)
+
+## English
+
+**Scraporithm is a programming game where your code fights for you.** Two robots programmed in Python battle in a 2D platform arena. Open the workshop as a guest, edit your robot's program and start a training match. For an online match, open two independent sessions and select **Pronto per il multiplayer** (Ready for multiplayer) in both.
+
+### Workshop and training
+
+The starter program searches for the opponent, uses its front sensor to jump near obstacles and saves energy for combat. When it cannot make progress, it tries the opposite direction. The editor keeps the session draft and the profile's saved versions. **Ripristina esempio iniziale** (Restore starter example) asks for confirmation before replacing the editor contents.
+
+Training offers Easy, Medium and Hard difficulty. These are three levels of the same Python program, executed in the WASI runner with the same stats as the player's robot. Its strategy only uses its own robot's sensors and memory. Older API requests using the names `semplice`, `difensiva` and `aggressiva` are mapped to the new levels.
+
+### Debugger and replays
+
+In the workshop, select **Registra debugger Python** (Record Python debugger) before starting training or joining the queue. During the match, expand **Debugger** below your robot and use **Registra i prossimi turni** (Record the next turns) to change tracing. Highlighted lines, variables and errors come from your program running in CPython WASI. The other robot's panel shows the history of its public actions. Private comparisons between versions let the owner inspect both of their programs.
+
+Select **Riproduci incontro** (Replay match) or choose a match from the history. **Turno successivo** (Next turn) pauses playback and advances to the next decision. You can change speed, drag the timeline slider or reuse the seed in the workshop. The source code is the snapshot frozen on entering the queue. For v0.1 replays, the original frames and saved private messages are available. Debugger and decision-by-decision playback require a v0.2 recording.
+
+Each v0.2 seed selects a factory, warehouse, laboratory or power station. Elements with a light metal outline are solid. Green symbols identify charging stations. A triangle identifies robot A and a diamond identifies robot B.
+
+### Local development
+
+Linux, Python 3.12, Node.js 24 and access to PyPI, npm and GitHub are required for installation. The CPython WASI runtime is downloaded with a pinned version and SHA-256 hash. Compiling the WASM module at startup may take a few seconds.
+
+```sh
+bash scripts/install.sh
+.venv/bin/uvicorn server.app:app --host 127.0.0.1 --port 8765
+```
+
+In a second terminal, from the same directory:
+
+```sh
+npm --prefix client run dev
+```
+
+Open `http://localhost:3000`. Vite forwards `/api/*` and `/ws/*` to the server on port 8765. To use a different backend, set `SCRAP_BACKEND` before starting Vite. Code testing and matches return HTTP 503 if the startup WASI health probe fails.
+
+```sh
+.venv/bin/python -m pytest -q
+.venv/bin/python -m scripts.benchmark
+.venv/bin/python -m scripts.measure
+.venv/bin/python -m scripts.tournament --seconds 20
+npm --prefix client run build
+```
+
+The development database is created at `data/scraporithm.sqlite3`. For a quick test, set `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` on the backend process. The match-end score follows simulated time.
+
+For browser tests, use a dedicated local instance with `SCRAP_DURATION=7`, the default countdown and Chromium installed. With the frontend and backend running, execute `node client/tests/battle.mjs` and `node client/tests/training.mjs`. Set `CHROMIUM` to the executable path and `SCRAP_TEST_URL` to the test instance address if needed. The second test uses an iPhone 13 profile, viewport and touch input.
+
+### Docker and VPS
+
+```sh
+docker compose build
+SCRAP_SECURE_COOKIES=0 docker compose up -d
+```
+
+For a local Docker test over HTTP, use port 8390. In production, start Compose with `SCRAP_SECURE_COOKIES=1` and expose the loopback service through the HTTPS host. [Example Caddy configuration for a VPS](deploy/Caddyfile.vps.example)
+
+The Caddy container serves the compiled client and forwards API and WebSocket traffic over the private Compose network. SQLite uses the `scrap-data` volume. Keep a single backend replica: matchmaking, battle sessions and active connections live in that process's memory. The SQLite database retains profiles, program versions and completed matches. Back it up using SQLite's backup command or while the service is stopped.
+
+The backend is limited by default to 640 MiB and 1.25 CPU. The frontend is limited to 96 MiB and 0.25 CPU. Match duration, decision rate, HTTP port and resource limits are configurable. Verify latency and resource usage on your target machine under a representative load before opening the service to the public. [Example configuration](.env.example)
+
+- [Python API and player guide (Italian)](docs/api-python.md)
+- [Architecture, isolation and balancing (Italian)](docs/architettura.md)
+- [v0.2 measurements and testing (Italian)](docs/verifica.md)
+
+---
+
+## Italiano
+
+**Scraporithm è un gioco di programmazione in cui a combattere è il tuo codice.** Due robot programmati in Python si affrontano in un’arena platform 2D. Apri l’officina come ospite, modifica il programma e avvia un allenamento. Per una partita online, apri due sessioni indipendenti e premi **Pronto per il multiplayer** in entrambe.
+
+### Officina e allenamento
 
 L'esempio iniziale cerca il nemico, usa il sensore frontale per saltare vicino a un ostacolo e conserva energia per combattere. Quando non avanza prova la direzione opposta. L'editor conserva la bozza della sessione e le versioni salvate del profilo. **Ripristina esempio iniziale** chiede conferma prima di sostituire il contenuto dell'editor.
 
 In allenamento puoi scegliere Facile, Medio o Difficile. Sono tre livelli dello stesso programma Python eseguito nel runner WASI con le stesse statistiche del giocatore. La strategia usa soltanto sensori e memoria del proprio robot. Le vecchie richieste API con i nomi `semplice`, `difensiva` e `aggressiva` vengono associate ai nuovi livelli.
 
-## Debugger e replay
+### Debugger e replay
 
 Nell’officina seleziona **Registra debugger Python** prima di avviare l’allenamento o entrare in coda. Durante l’incontro espandi **Debugger** sotto il tuo robot e usa **Registra i prossimi turni** per cambiare il tracciamento. Le righe evidenziate, le variabili e gli errori arrivano dal tuo programma eseguito in CPython WASI. Il pannello dell’altro robot mostra la cronologia delle azioni pubbliche. Il confronto privato fra versioni permette di osservare entrambi i programmi del proprietario.
 
@@ -16,7 +88,7 @@ Apri **Riproduci incontro** o scegli una partita dallo storico. **Turno successi
 
 Ogni seed v0.2 seleziona una fabbrica, un deposito, un laboratorio o una centrale. Gli elementi con bordo metallico chiaro sono solidi. I simboli verdi indicano le stazioni di ricarica. Il triangolo identifica A e il rombo B.
 
-## Sviluppo locale
+### Sviluppo locale
 
 Servono Linux, Python 3.12, Node.js 24 e accesso a PyPI, npm e GitHub per l’installazione. Il runtime CPython WASI viene scaricato con versione e SHA-256 fissati. La compilazione del modulo WASM all’avvio può richiedere qualche secondo.
 
@@ -45,7 +117,7 @@ Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prov
 
 Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs` e `node client/tests/training.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
 
-## Docker e VPS
+### Docker e VPS
 
 ```sh
 docker compose build
