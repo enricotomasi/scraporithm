@@ -2,16 +2,19 @@ import Phaser from 'phaser';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { ArenaScene, paintSensor, type Arena, type Frame } from './arena';
+import { ArenaScene, paintSensor, type Arena, type Frame, type Quote } from './arena';
 import { drawTurn, setupPanels, type Sources, type Switches } from './debugger';
 import { theme } from './factory';
 import './style.css';
 
-type Profile = { name: string | null; points: number; weapons: string[]; example?: string; runner?: boolean };
+type Profile = { name: string | null; points: number; tokens: number; weapons: string[]; cosmetics: string[]; example?: string; runner?: boolean };
 type Version = { id: string; name: string; code: string };
 type Replay = { sources?: Sources; seed: number; arena: Arena; frames: Frame[]; hz: number };
 type Lobby = { queued: boolean; current: string | null; matches: { id: string; phase: string }[] };
 type Page = 'workshop' | 'lobby' | 'profile' | 'battle';
+type Bet = {pick:'A'|'B';stake:number;odds:number;status:'pending'|'won'|'lost'|'refunded';payout:number};
+type WalletReply={tokens:number;prediction:Bet|null};
+type Packet={match:string|null;mode?:string;labels?:string[];participant?:boolean;arena?:Arena;frame?:Frame;seed?:number;sources?:Sources;tracing?:Switches;idle?:string};
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
@@ -28,7 +31,7 @@ let profile: Profile;
 let runnerReady = false;
 let initialProgram = '';
 let versions: Version[] = [];
-let page: Page = 'workshop';
+let page: Page = 'battle';
 let game: Phaser.Game | undefined;
 let socket: WebSocket | undefined;
 let viewedMatch: string | undefined;
@@ -42,6 +45,16 @@ let lastFrame = 0;
 let lastEventTick = -1;
 let lastActions: string[] = [];
 let showPov = true;
+let liveMode=false;
+let participant=false;
+let labels=['Robot A','Robot B'];
+let currentQuote: Quote|null=null;
+let bet: Bet|null=null;
+let betLoading=false;
+let finishingMatch:string|undefined;
+let interacted=false;
+let predictionReady=false;
+
 
 async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch('/api' + path, {
@@ -70,6 +83,7 @@ function on(id: string, action: () => void | Promise<void>) {
       notice(error instanceof Error ? error.message : String(error));
     } finally {
       button.disabled = !runnerReady && ['test', 'train', 'queue'].includes(id);
+      if(id.startsWith('predict-'))renderForecast();
     }
   });
 }
@@ -79,8 +93,11 @@ function show(next: Page) {
     socket?.close();
     socket = undefined;
     playing = false;
+    liveMode=false;
   }
   page = next;
+  if(next==='workshop')editor.requestMeasure();
+  el('live-nav').classList.toggle('selected', next==='battle' && liveMode);
   for (const section of ['workshop', 'lobby', 'profile', 'battle']) {
     el(section).hidden = section !== next;
     document.getElementById(section + '-nav')?.classList.toggle('selected', section === next);
@@ -100,40 +117,43 @@ function button(label: string, action: () => void | Promise<void>) {
   return element;
 }
 
+function walletLabel(tokens:number) {
+  if(profile) profile.tokens=tokens;
+  el('session-label').textContent=(profile?.name??'Ospite')+' · '+tokens+' Token';
+  el('wallet').textContent=tokens+' Token';
+}
+
 function updateProfile() {
-  el('session-label').textContent = profile.name ?? 'Ospite';
-  el('profile-info').textContent = profile.name ? profile.name + ' · ' + profile.points + ' punti' :
-    'Accedi per conservare script, equipaggiamento e replay.';
-  el('account').hidden = !!profile.name;
-  el('logout').hidden = !profile.name;
-  const fieldset = el('weapons');
-  const current = new Set(loadout().weapons);
-  fieldset.querySelectorAll('label').forEach(label => label.remove());
-  for (const weapon of profile.weapons) {
-    const label = document.createElement('label');
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.value = weapon;
-    check.checked = current.size ? current.has(weapon) : weapon === 'standard';
-    check.onchange = () => {
-      if (loadout().weapons.length > 2) check.checked = false;
-    };
-    label.append(check, weapon);
-    fieldset.append(label);
+  walletLabel(profile.tokens);
+  el('profile-info').textContent=profile.name ? profile.name+' · '+profile.tokens+' Token' :
+    'Ospite · '+profile.tokens+' Token. Registrati per conservare saldo, componenti e script.';
+  el('save-wallet').hidden=!!profile.name;
+  el('account').hidden=!!profile.name;
+  el('logout').hidden=!profile.name;
+  const fieldset=el('weapons');
+  const current=new Set(loadout().weapons);
+  fieldset.querySelectorAll('label').forEach(label=>label.remove());
+  for(const weapon of profile.weapons){
+    const label=document.createElement('label'),check=document.createElement('input');
+    check.type='checkbox';check.value=weapon;
+    check.checked=current.size?current.has(weapon):weapon==='standard';
+    check.onchange=()=>{if(loadout().weapons.length>2)check.checked=false};
+    label.append(check,weapon);fieldset.append(label);
   }
-  const unlocks = el('unlocks');
-  unlocks.replaceChildren();
-  if (profile.name) {
-    for (const [weapon, price] of [['rapida', 3], ['pesante', 6]] as const) {
-      if (!profile.weapons.includes(weapon)) {
-        const control = button('Sblocca ' + weapon + ' · ' + price + ' punti', async () => {
-          profile = await api('/unlock/' + weapon, 'POST');
-          updateProfile();
-        });
-        control.disabled = profile.points < price;
-        unlocks.append(control);
-      }
-    }
+  if(!loadout().weapons.length) fieldset.querySelector<HTMLInputElement>('input')!.checked=true;
+  const skin=select('skin').value;
+  select('skin').replaceChildren(...profile.cosmetics.map(item=>new Option(item==='standard'?'Standard':item,item)));
+  if(profile.cosmetics.includes(skin))select('skin').value=skin;
+  const unlocks=el('unlocks');unlocks.replaceChildren();
+  for(const [item,price,path,owned] of [
+    ['rapida',20,'unlock',profile.weapons],['pesante',35,'unlock',profile.weapons],
+    ['strisce',10,'cosmetics',profile.cosmetics],['cornice',15,'cosmetics',profile.cosmetics]
+  ] as const){
+    if(owned.includes(item))continue;
+    const control=button('Sblocca '+item+' · '+price+' Token',async()=>{
+      profile=await api('/'+path+'/'+item,'POST');updateProfile();
+    });
+    control.disabled=profile.tokens<price;unlocks.append(control);
   }
 }
 
@@ -141,6 +161,7 @@ function loadout() {
   return {
     code: editor.state.doc.toString(),
     debug: input("trace").checked,
+    skin: select('skin').value || 'standard',
     weapons: Array.from(document.querySelectorAll<HTMLInputElement>('#weapons input:checked'), item => item.value)
   };
 }
@@ -166,9 +187,12 @@ select('versions').onchange = () => {
   if (version) replaceCode(version.code);
 };
 
-function startView(mode: string) {
-  socket?.close();
-  socket = undefined;
+function startView(mode: string, keepSocket=false) {
+  if(!keepSocket){socket?.close();socket=undefined;liveMode=false;}
+  participant=false;
+  labels=['Robot A','Robot B'];
+  currentQuote=null;bet=null;predictionReady=false;finishingMatch=undefined;
+  el('forecast').hidden=true;
   replay = undefined;
   playing = false;
   lastEventTick = -1;
@@ -198,7 +222,7 @@ function statCard(index: number) {
   const card = document.createElement('article');
   card.className = 'panel stat robot-' + index;
   const h = document.createElement('h2');
-  h.textContent = 'Robot ' + ['A ▲', 'B ◆'][index];
+  h.textContent = ['A ▲','B ◆'][index]+' · '+labels[index];
   card.append(h);
   for (const [label, field] of [['Integrità', 'hp'], ['Energia', 'energy']]) {
     const row = document.createElement('label');
@@ -280,20 +304,120 @@ function draw(frame: Frame, arena?: Arena, seed?: number) {
   }
 }
 
+function renderForecast(){
+  const show=!!viewedMatch && !participant && (liveMode || el('battle-mode').textContent==='SPETTATORE');
+  el('forecast').hidden=!show;
+  if(!show)return;
+  const q=currentQuote;
+  const open=!!q?.open && !bet && !betLoading && predictionReady;
+  for(const side of ['A','B'] as const){
+    const control=el<HTMLButtonElement>('predict-'+side.toLowerCase());
+    control.disabled=!open;
+    const odds=q?.odds[side];
+    control.textContent=side+' '+(side==='A'?'▲':'◆')+' · '+labels[side==='A'?0:1]+(odds?' · ×'+(odds/100).toFixed(2):'');
+  }
+  const status=bet? (bet.status==='pending'?'Registrato: '+bet.pick+' · '+bet.stake+' Token · ×'+(bet.odds/100).toFixed(2):
+      ({won:'Vinto: +',lost:'Perso: ',refunded:'Rimborsato: +'}[bet.status])+ (bet.status==='lost'?bet.stake:bet.payout)+' Token')
+    :predictionReady?(open?'Scegli un robot e conferma i Token gratuiti.':'Pronostici chiusi o in attesa di avvio.')
+    :'Caricamento saldo…';
+  if(el('forecast-status').textContent!==status)el('forecast-status').textContent=status;
+}
+
+async function refreshBet(key:string,finished=false){
+  try{
+    const reply=await api<WalletReply>('/predictions/'+key);
+    walletLabel(reply.tokens);
+    if(finished && reply.prediction && reply.prediction.status!=='pending'){
+      const b=reply.prediction;
+      el('last-prediction').textContent='Ultima previsione: '+({won:'vinta',lost:'persa',refunded:'rimborsata',pending:'in attesa'}[b.status])+' · '+(b.status==='lost'?b.stake:b.payout)+' Token';
+    }
+    if(viewedMatch===key){bet=reply.prediction;predictionReady=true;renderForecast();}
+  }catch(error){if(viewedMatch===key)notice(String(error));}
+}
+
+async function placeBet(side:'A'|'B'){
+  const key=viewedMatch,q=currentQuote,stake=Number(input('stake').value);
+  if(!key||!q?.open||bet||participant||betLoading||!predictionReady)return;
+  if(!Number.isInteger(stake)||stake<1||stake>25){notice('Scegli da 1 a 25 Token.');return;}
+  betLoading=true;renderForecast();
+  try{
+    const reply=await api<WalletReply>('/predictions/'+key,'POST',{pick:side,stake,odds:q.odds[side],tick:q.tick});
+    walletLabel(reply.tokens);if(viewedMatch===key)bet=reply.prediction;
+  }catch(error){notice(error instanceof Error?error.message:String(error));}
+  finally{betLoading=false;renderForecast();}
+}
+
+function applyPacket(packet:Packet){
+  if(!packet.frame)return;
+  participant=!!packet.participant;
+  labels=packet.labels??['Robot A','Robot B'];
+  currentQuote=packet.frame.quote??null;
+  draw(packet.frame,packet.arena,packet.seed);
+  renderForecast();
+  if(viewedMatch && ['conclusa','annullata','errore'].includes(packet.frame.phase??'') && finishingMatch!==viewedMatch){
+    finishingMatch=viewedMatch;void refreshBet(viewedMatch,true);
+  }
+}
+
+function watchLive(){
+  interacted=true;
+  startView('DIRETTA');
+  liveMode=true;viewedMatch=undefined;show('battle');
+  if(document.hidden){el('battle-info').textContent='Diretta in pausa: torna sulla pagina per riprendere.';return;}
+  const protocol=location.protocol==='https:'?'wss:':'ws:';
+  const channel=new WebSocket(protocol+'//'+location.host+'/ws/live');
+  socket=channel;
+  channel.onmessage=event=>{
+    if(socket!==channel)return;
+    const packet:Packet=JSON.parse(event.data);
+    if(packet.match===null){
+      if(viewedMatch){
+        const previous=viewedMatch;void refreshBet(previous,true);
+        startView('DIRETTA',true);liveMode=true;viewedMatch=undefined;
+      }
+      el('battle-info').textContent=packet.idle??'In attesa di una partita…';
+      return;
+    }
+    if(viewedMatch!==packet.match){
+      if(viewedMatch)void refreshBet(viewedMatch,true);
+      startView(packet.mode==='esibizione'?'DIRETTA · CPU':'DIRETTA · ONLINE',true);
+      liveMode=true;viewedMatch=packet.match;
+      if(packet.match)void refreshBet(packet.match);
+    }
+    if(packet.frame){drawTurn(packet.frame);applyPacket(packet);}
+  };
+  channel.onclose=()=>{
+    if(socket===channel && page==='battle' && liveMode){
+      el('battle-info').textContent='Connessione interrotta. Riconnessione…';
+      window.setTimeout(()=>{if(socket===channel && page==='battle' && liveMode)watchLive();},2500);
+    }
+  };
+}
+
+document.addEventListener('visibilitychange',()=>{
+  if(page!=='battle'||!liveMode)return;
+  if(document.hidden){
+    const channel=socket;socket=undefined;channel?.close();
+    el('battle-info').textContent='Diretta in pausa: torna sulla pagina per riprendere.';
+  }else if(!socket){watchLive();}
+});
+
 function watch(key: string, mode: string) {
   startView(mode);
   viewedMatch = key;
+  if(mode==='SPETTATORE')void refreshBet(key);
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const channel = new WebSocket(protocol + '//' + location.host + '/ws/' + key);
   socket = channel;
   channel.onmessage = event => {
     if (socket !== channel) return;
-    const packet: { arena?: Arena; frame: Frame; seed: number; sources?: Sources; tracing: Switches } = JSON.parse(event.data);
-    if (packet.sources) setupPanels(packet.sources, packet.tracing, async (slot, enabled) => {
+    const packet: Packet=JSON.parse(event.data);
+    if(!packet.frame)return;
+    if(packet.sources) setupPanels(packet.sources,packet.tracing??{},async (slot, enabled) => {
       await api('/debug/' + key + '/' + slot + '?enabled=' + enabled, 'POST');
     });
     drawTurn(packet.frame, packet.tracing, packet.frame.phase === 'conclusa');
-    draw(packet.frame, packet.arena, packet.seed);
+    applyPacket(packet);
     if (packet.frame.phase === 'conclusa' && mode !== 'SPETTATORE') el('open-replay').hidden = false;
   };
   channel.onclose = () => {
@@ -401,11 +525,14 @@ async function showProfile() {
   if (!matches.length) history.textContent = 'Nessuna partita conclusa.';
 }
 
-on('workshop-nav', () => show('workshop'));
-on('back', () => show('workshop'));
+on('live-nav', () => watchLive());
+on('workshop-nav', () => {interacted=true;show('workshop');});
+on('back', () => {interacted=true;show('workshop');});
+on('predict-a',()=>placeBet('A'));
+on('predict-b',()=>placeBet('B'));
 on('toggle-pov', () => { showPov = !showPov; updatePov(); });
-on('lobby-nav', async () => { show('lobby'); await poll(); });
-on('profile-nav', showProfile);
+on('lobby-nav', async () => { interacted=true;show('lobby'); await poll(); });
+on('profile-nav', async()=>{interacted=true;await showProfile();});
 on('reset-example', () => {
   if (!window.confirm('Sostituire il programma nell’editor con l’esempio iniziale?')) return;
   replaceCode(initialProgram);
@@ -481,6 +608,17 @@ el<HTMLFormElement>('account').onsubmit = async event => {
   }
 };
 
+el<HTMLFormElement>('quick-account').onsubmit=async event=>{
+  event.preventDefault();
+  try{
+    profile=await api('/register','POST',{name:input('quick-name').value,password:input('quick-password').value});
+    input('quick-password').value='';
+    updateProfile();await refreshVersions();
+    if(viewedMatch)await refreshBet(viewedMatch);
+    notice('Profilo creato: Token e componenti conservati.');
+  }catch(error){notice(String((error as Error).message));}
+};
+
 async function initialize() {
   profile = await api('/session');
   runnerReady = !!profile.runner;
@@ -493,6 +631,7 @@ async function initialize() {
   }
   updateProfile();
   await refreshVersions();
+  if(!interacted)watchLive();
   window.setInterval(() => {
     if (queued || page === 'lobby') poll().catch(error => notice(String(error.message)));
   }, 1000);

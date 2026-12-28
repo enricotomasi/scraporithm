@@ -51,6 +51,8 @@ def initialize():
     with database() as db:
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript(SCHEMA)
+        from server.economy import migrate
+        migrate(db)
 
 
 def retain(match, players, replay, turns=None):

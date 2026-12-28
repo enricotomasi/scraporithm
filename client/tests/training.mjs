@@ -21,6 +21,7 @@ try {
   const page = await browser.newPage(devices['iPhone 13']);
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin);
+  await page.click('#workshop-nav');
   await page.getByText('Runner WASI attivo').waitFor();
   await mobile(page);
   const draft = () => page.evaluate(() => sessionStorage.getItem('scrap-draft'));
@@ -31,6 +32,7 @@ try {
   const custom = await draft();
   assert.match(custom, /robot.scudo/);
   await page.reload();
+  await page.click('#workshop-nav');
   await page.getByText('Runner WASI attivo').waitFor();
   assert.equal(await draft(), custom);
   await restore(page, false);

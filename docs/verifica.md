@@ -1,4 +1,11 @@
-# Verifica Scraporithm 0.4.0
+# Verifica Scraporithm 0.5.0
+
+- Diretta: una sola esibizione CPU fra dieci programmi distinti, attivata da WebSocket spettatore. Test di lifecycle e priorità verificano che il runner non esegua decisioni a zero spettatori, che una partita umana preempti la CPU e che l'ultimo spettatore disconnesso spenga l'esibizione. Gli allenamenti privati non sono pubblicati.
+- Portafogli ospiti da 100 Token esclusivamente virtuali, conversione atomica a profilo, isolamento fra sessioni, rifiuto della doppia conversione, login senza bonus aggiuntivo, componenti/livree e saldo zero verificati. La migrazione conserva colonne e dati legacy; la tabella sessioni originali rimane a quattro colonne, compatibile con rollback 0.4.
+- Quote calcolate da stato pubblico, vincolo spettatore collegato e non partecipante, controllo tempo/quote sul server, debito e accredito SQLite atomici, rimborsi su pareggio/annullamento/riavvio, duplicate settlement idempotente, tetti ricompensa verificati.
+- Suite Python: 51 test, tutti passati nel collaudo completo. Build TypeScript/Vite completata. Chromium headless desktop e profilo touch iPhone 13: diretta, guest, previsione, promozione, CPU→umano e saldo rimborsato, allenamento, multiplayer, debugger pubblico/privato, replay e viewport. Safari fisico non verificato.
+
+## Verifica precedente · v0.4.0
 
 - Seed deposito segnalato: `1291577648`. Con l’esempio 0.3 contro Facile, i robot raggiungevano x=444 e x=556, si fermavano per la regola di distanza e concludevano per doppio KO dopo 222 tick (7,4 secondi simulati). Non era una collisione bloccante: l’armadietto in mezzo appartiene allo sfondo. Sono stati aggiunti test di riposizionamento dei due robot nei tre livelli usando il runner WASI reale, oltre alla prova che una cassa solida blocca vista e proiettili ma lo sfondo no.
 - Limite predefinito invariato di 150 secondi dopo il countdown: se nessun robot subisce un KO, il risultato è patta anche con integrità diversa. Il timer server include anche un limite in tempo reale; un turno incompleto non viene applicato allo scadere. Il risultato distingue KO, doppio KO, tempo scaduto ed errori del programma. Replay precedenti compatibili.

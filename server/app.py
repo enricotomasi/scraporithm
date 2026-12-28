@@ -19,6 +19,8 @@ from runner.process import Runner
 from server.bots import BOTS, LEGACY_LEVELS, SIMPLE
 from server.matches import Coordinator, Player
 from server.storage import database, initialize, restore
+from server.economy import (START_TOKENS, MAX_STAKE, MIN_CLOCK, WEAPON_PRICES, COSMETIC_PRICES,
+                            accept, prediction, recover_pending, wallet, prune_guests)
 
 COOKIE = "scrap_session"
 TTL = 7 * 86400
@@ -30,6 +32,7 @@ AUTH_SLOTS = BoundedSemaphore(2)
 @asynccontextmanager
 async def lifespan(app):
     initialize()
+    recover_pending()
     runner = None
     try:
         runner = await asyncio.to_thread(Runner)
@@ -47,7 +50,7 @@ async def lifespan(app):
             runner.close()
 
 
-app = FastAPI(title="Scraporithm", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="Scraporithm", version="0.5.0", lifespan=lifespan)
 
 
 def same_origin(request):
@@ -86,8 +89,9 @@ def session(request):
     if len(token) != 64:
         return None
     with database() as db:
-        return db.execute("""SELECT * FROM sessions WHERE token = ? AND expires > ?""",
-                          (token_hash(token), int(time.time()))).fetchone()
+        return db.execute("""SELECT s.*,COALESCE(l.lineage,s.guest) AS lineage
+                              FROM sessions s LEFT JOIN session_lineages l ON s.token=l.token
+                              WHERE s.token=? AND s.expires>?""",(token_hash(token),int(time.time()))).fetchone()
 
 
 def identity(row):
@@ -101,24 +105,43 @@ def require(request, profile=False):
     return row
 
 
-def issue(request, response, profile=None):
-    token, guest = secrets.token_hex(32), secrets.token_hex(16)
-    now = int(time.time())
+def issue(request,response,profile=None,lineage=None,deny_pending_guest=False):
+    token,guest=secrets.token_hex(32),secrets.token_hex(16)
+    now=int(time.time())
     with database() as db:
-        db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
-        if old := request.cookies.get(COOKIE):
-            db.execute("DELETE FROM sessions WHERE token = ?", (token_hash(old),))
-        db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (token_hash(token), guest, profile, now + TTL))
-    response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="strict",
-                        secure=os.getenv("SCRAP_SECURE_COOKIES") == "1")
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM sessions WHERE expires<=?",(now,))
+        if old:=request.cookies.get(COOKIE):
+            row=db.execute("""SELECT COALESCE(l.lineage,s.guest) AS lineage,s.guest,s.profile FROM sessions s
+                              LEFT JOIN session_lineages l ON l.token=s.token WHERE s.token=?""",(token_hash(old),)).fetchone()
+            lineage=lineage or (row["lineage"] if row else None)
+            if deny_pending_guest and row and not row["profile"] and db.execute(
+                "SELECT 1 FROM predictions WHERE owner=? AND status='pending'",(row["guest"],)).fetchone():
+                raise HTTPException(409,"Attendi il risultato del pronostico ospite")
+            db.execute("DELETE FROM sessions WHERE token=?",(token_hash(old),))
+        if not profile and db.execute("SELECT COUNT(*) FROM sessions WHERE profile IS NULL").fetchone()[0]>=2000:
+            raise HTTPException(503,"Troppi ospiti contemporanei")
+        lineage=lineage or guest
+        db.execute("INSERT INTO sessions(token,guest,profile,expires) VALUES(?,?,?,?)",(token_hash(token),guest,profile,now+TTL))
+        db.execute("INSERT INTO session_lineages(token,lineage) VALUES(?,?)",(token_hash(token),lineage))
+        if not profile: db.execute("INSERT INTO guest_wallets(id) VALUES(?)",(guest,))
+        prune_guests(db)
+    response.set_cookie(COOKIE,token,max_age=TTL,httponly=True,samesite="strict",
+                        secure=os.getenv("SCRAP_SECURE_COOKIES")=="1")
+    return guest
 
 
-def user(profile):
-    if not profile:
-        return {"name": None, "points": 0, "weapons": ["standard"]}
+def user(profile,guest=None):
+    if not profile and not guest:
+        return {"name":None,"points":0,"tokens":0,"weapons":["standard"],"cosmetics":["standard"]}
     with database() as db:
-        row = db.execute("SELECT * FROM profiles WHERE id = ?", (profile,)).fetchone()
-    return {"name": row["name"], "points": row["points"], "weapons": json.loads(row["unlocked"])}
+        if profile:
+            row=db.execute("SELECT * FROM profiles WHERE id=?",(profile,)).fetchone()
+        else:
+            row=db.execute("SELECT * FROM guest_wallets WHERE id=?",(guest,)).fetchone()
+    if not row:raise HTTPException(401,"Sessione scaduta")
+    return {"name":row["name"] if profile else None,"points":row["points"] if profile else 0,
+            "tokens":row["tokens"],"weapons":json.loads(row["unlocked"]),"cosmetics":json.loads(row["cosmetics"])}
 
 
 class Credentials(BaseModel):
@@ -130,11 +153,19 @@ class Loadout(BaseModel):
     debug: bool = False
     code: str = Field(min_length=1, max_length=12000)
     weapons: list[str] = Field(default_factory=lambda: ["standard"], min_length=1, max_length=2)
+    skin: str = "standard"
 
 
 class Training(Loadout):
     opponent: str = "facile"
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
+
+
+class Prediction(BaseModel):
+    pick: str = Field(pattern=r"^[AB]$")
+    stake: int = Field(strict=True,ge=1,le=MAX_STAKE)
+    odds: int = Field(strict=True,ge=100,le=400)
+    tick: int = Field(strict=True,ge=0)
 
 
 class Version(BaseModel):
@@ -143,11 +174,10 @@ class Version(BaseModel):
 
 
 @app.get("/api/session")
-def get_session(request: Request, response: Response):
+async def get_session(request: Request, response: Response):
     row = session(request)
-    if not row:
-        issue(request, response)
-    return {**user(row["profile"] if row else None), "example": SIMPLE,
+    guest=issue(request,response) if not row else row["guest"]
+    return {**user(row["profile"] if row else None,guest), "example": SIMPLE,
             "runner": request.app.state.coordinator.sandbox is not None}
 
 
@@ -162,29 +192,61 @@ def hashing_slot():
 
 
 @app.post("/api/register")
-def register(data: Credentials, request: Request, response: Response):
-    profile = secrets.token_hex(16)
-    name = data.name.lower()
-    with hashing_slot():
-        password = HASHER.hash(data.password)
+async def register(data:Credentials,request:Request,response:Response):
+    old=session(request)
+    if old and old["profile"]:
+        raise HTTPException(409,"Sei già registrato")
+    if old is None and request.cookies.get(COOKIE):
+        raise HTTPException(401,"Sessione ospite scaduta: ricarica la pagina")
+    def hash_password():
+        with hashing_slot():return HASHER.hash(data.password)
+    password=await asyncio.to_thread(hash_password)
+    if old:
+        c=request.app.state.coordinator
+        current=c.matches.get(c.current.get(old["guest"]))
+        if (current and current.finished_at is None) or old["guest"] in c.waiting:
+            raise HTTPException(409,"Completa la tua partita o esci dalla coda prima di registrarti")
+    profile=secrets.token_hex(16)
+    name=data.name.lower()
+    lineage=old["lineage"] if old else None
     with database() as db:
-        created = db.execute("INSERT OR IGNORE INTO profiles (id,name,password) VALUES (?,?,?)",
-                             (profile, name, password))
-        if not created.rowcount:
-            raise HTTPException(409, "Nome già in uso")
-    issue(request, response, profile)
+        db.execute("BEGIN IMMEDIATE")
+        if old:
+            # One-time promotion: check the exact active anonymous session again
+            # inside the same transaction that moves wallet and pending forecasts.
+            current=db.execute("SELECT * FROM sessions WHERE token=? AND expires>? AND profile IS NULL",
+                               (token_hash(request.cookies[COOKIE]),int(time.time()))).fetchone()
+            if not current or current["guest"]!=old["guest"]:
+                raise HTTPException(409,"Sessione ospite già utilizzata")
+            _,guest=wallet(db,old["guest"])
+            created=db.execute("INSERT OR IGNORE INTO profiles(id,name,password,tokens,unlocked,cosmetics) VALUES(?,?,?,?,?,?)",
+                               (profile,name,password,guest["tokens"],guest["unlocked"],guest["cosmetics"]))
+        else:
+            created=db.execute("INSERT OR IGNORE INTO profiles(id,name,password) VALUES(?,?,?)",(profile,name,password))
+        if not created.rowcount:raise HTTPException(409,"Nome già in uso")
+        if old:
+            db.execute("UPDATE predictions SET owner=? WHERE owner=?",(profile,old["guest"]))
+            db.execute("UPDATE token_rewards SET owner=? WHERE owner=?",(profile,old["guest"]))
+            db.execute("UPDATE token_rewards SET opponent=? WHERE opponent=?",(profile,old["guest"]))
+            db.execute("DELETE FROM guest_wallets WHERE id=?",(old["guest"],))
+            db.execute("DELETE FROM sessions WHERE token=?",(token_hash(request.cookies[COOKIE]),))
+    issue(request,response,profile,lineage)
     return user(profile)
 
 
 @app.post("/api/login")
-def login(data: Credentials, request: Request, response: Response):
+async def login(data: Credentials, request: Request, response: Response):
+    old=session(request)
     with database() as db:
+        if old and not old["profile"] and db.execute("SELECT 1 FROM predictions WHERE owner=? AND status='pending'",(old["guest"],)).fetchone():
+            raise HTTPException(409,"Attendi il risultato del pronostico ospite prima di accedere a un profilo esistente")
         row = db.execute("SELECT * FROM profiles WHERE name = ?", (data.name.lower(),)).fetchone()
     if row:
         try:
-            with hashing_slot():
-                HASHER.verify(row["password"], data.password)
-            issue(request, response, row["id"])
+            def verify_password():
+                with hashing_slot(): return HASHER.verify(row["password"],data.password)
+            await asyncio.to_thread(verify_password)
+            issue(request,response,row["id"],deny_pending_guest=True)
             return user(row["id"])
         except VerificationError:
             pass
@@ -192,28 +254,66 @@ def login(data: Credentials, request: Request, response: Response):
 
 
 @app.post("/api/logout")
-def logout(request: Request, response: Response):
-    issue(request, response)
-    return user(None)
+async def logout(request: Request, response: Response):
+    guest=issue(request,response,deny_pending_guest=True)
+    return user(None,guest)
+
+
+def unlock_item(request, key, prices, column):
+    row=require(request)
+    owner=identity(row)
+    if key not in prices:
+        raise HTTPException(404,"Componente sconosciuto")
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        table,account=wallet(db,owner)
+        owned=json.loads(account[column])
+        if key not in owned:
+            if account["tokens"]<prices[key]:
+                raise HTTPException(409,"Token insufficienti")
+            owned.append(key)
+            db.execute(f"UPDATE {table} SET tokens=tokens-?, {column}=? WHERE id=?",
+                       (prices[key],json.dumps(owned),owner))
+    return user(row["profile"],row["guest"])
 
 
 @app.post("/api/unlock/{weapon}")
-def unlock(weapon: str, request: Request):
-    profile = require(request, True)["profile"]
-    prices = {"rapida": 3, "pesante": 6}
-    if weapon not in prices:
-        raise HTTPException(404, "Arma sconosciuta")
-    with database() as db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT * FROM profiles WHERE id = ?", (profile,)).fetchone()
-        unlocked = json.loads(row["unlocked"])
-        if weapon not in unlocked:
-            if row["points"] < prices[weapon]:
-                raise HTTPException(409, "Punti insufficienti")
-            unlocked.append(weapon)
-            db.execute("UPDATE profiles SET points = points - ?, unlocked = ? WHERE id = ?",
-                       (prices[weapon], json.dumps(unlocked), profile))
-    return user(profile)
+async def unlock(weapon: str,request:Request):
+    return unlock_item(request,weapon,WEAPON_PRICES,"unlocked")
+
+
+@app.post("/api/cosmetics/{skin}")
+async def unlock_cosmetic(skin:str,request:Request):
+    return unlock_item(request,skin,COSMETIC_PRICES,"cosmetics")
+
+
+@app.get("/api/predictions/{key}")
+async def get_prediction(key:str,request:Request):
+    row=require(request)
+    try:return prediction(identity(row),key)
+    except ValueError:raise HTTPException(401,"Sessione scaduta")
+
+
+@app.post("/api/predictions/{key}")
+async def place_prediction(key:str,data:Prediction,request:Request):
+    row=require(request)
+    coordinator=request.app.state.coordinator
+    match=coordinator.public_match()
+    if not match or match.id!=key or not match.accepting or match.canceled.is_set() or match.participant(identity(row),row["lineage"]):
+        raise HTTPException(409,"Pronostico non disponibile")
+    if not coordinator.spectator_present(match,row["lineage"] or row["guest"]):
+        raise HTTPException(409,"Collegati alla diretta per pronosticare")
+    q=(match.latest or {}).get("quote")
+    if not q or not q["open"] or match.phase!="in corso" or match.deadline is None or match.deadline-asyncio.get_running_loop().time()<=MIN_CLOCK:
+        raise HTTPException(409,"Pronostici chiusi")
+    # Quote validation and the atomic debit run within this event-loop turn:
+    # settlement cannot interleave between the authoritative check and debit.
+    if not q["tick"]-45<=data.tick<=q["tick"] or q["odds"][data.pick]!=data.odds:
+        raise HTTPException(409,"Quota cambiata: riprova")
+    try:
+        return accept(identity(row),key,data.pick,data.stake,data.odds,q["tick"])
+    except ValueError as error:
+        raise HTTPException(409,str(error))
 
 
 @app.get("/api/versions")
@@ -246,10 +346,11 @@ def prepare(request, data):
         raise HTTPException(409, "Hai già una partita")
     if len(coordinator.jobs) >= 16:
         raise HTTPException(503, "Coda battaglie piena")
-    owned = user(row["profile"])["weapons"]
-    if len(set(data.weapons)) != len(data.weapons) or any(w not in owned for w in data.weapons):
+    profile=user(row["profile"],row["guest"])
+    owned=profile["weapons"]
+    if len(set(data.weapons)) != len(data.weapons) or any(w not in owned for w in data.weapons) or data.skin not in profile["cosmetics"]:
         raise HTTPException(422, "Equipaggiamento non disponibile")
-    return coordinator, Player(identity(row), row["profile"], data.code, tuple(data.weapons), data.debug)
+    return coordinator, Player(identity(row),row["profile"],data.code,tuple(data.weapons),data.debug,skin=data.skin,actor=row["lineage"] or row["guest"])
 
 
 @app.post("/api/test")
@@ -290,6 +391,8 @@ async def join(data: Loadout, request: Request):
     coordinator, player = prepare(request, data)
     if player.identity in coordinator.waiting:
         raise HTTPException(409, "Sei già in coda")
+    if len(coordinator.waiting)>=64:
+        raise HTTPException(429,"Coda piena")
     return {"match": coordinator.queue(player)}
 
 
@@ -305,6 +408,8 @@ async def lobby(request: Request):
     coordinator = request.app.state.coordinator
     coordinator.prune()
     return {"queued": who in coordinator.waiting, "current": coordinator.current.get(who),
+            "spectators":coordinator.viewers,
+            "live_mode":coordinator.public_match().mode if coordinator.public_match() else None,
             "matches": [{"id": m.id, "phase": m.phase} for m in coordinator.matches.values()
                         if m.mode == "online" and m.finished_at is None and m.arena]}
 
@@ -345,6 +450,61 @@ async def toggle_debug(key: str, slot: int, enabled: bool, request: Request):
     return {"enabled": enabled}
 
 
+@app.websocket("/ws/live")
+async def live(socket:WebSocket):
+    try:
+        same_origin(socket)
+    except HTTPException:
+        await socket.close(1008)
+        return
+    row=session(socket)
+    who=identity(row)
+    coordinator=socket.app.state.coordinator
+    actor=(row["lineage"] or row["guest"]) if row else ""
+    if not who or not coordinator.subscribe(actor):
+        await socket.close(1008)
+        return
+    try:
+        await socket.accept()
+        async def stream():
+            last=None
+            while True:
+                changed=coordinator.live_changed
+                match=coordinator.public_match()
+                if match is None:
+                    packet={"match":None,"idle":"Arena in attesa; gli allenamenti privati hanno priorità"}
+                else:
+                    frame=match.latest or {"events":[],"phase":match.phase}
+                    # This is the PUBLIC stream: no source, logs, variables or owner trace.
+                    public={**frame,"events":[]}
+                    public.pop("debug",None)
+                    packet={"match":match.id,"mode":match.mode,"labels":match.labels,"participant":match.participant(who,row["lineage"] or row["guest"]),
+                            "seed":match.seed,"frame":public}
+                    if last!=match.id or match.arena is None or frame["phase"]!="in corso":
+                        packet["arena"]=match.arena
+                    last=match.id if match.arena is not None else None
+                if match is None: last=None
+                # A session invalidation is checked on every new match and periodically
+                # when idle to prevent a stale authenticated socket.
+                await asyncio.wait_for(socket.send_json(packet),timeout=5)
+                try:
+                    await asyncio.wait_for(changed.wait(),timeout=20)
+                except TimeoutError:
+                    if identity(session(socket))!=who:return
+        async def disconnect():
+            while (await socket.receive())["type"]!="websocket.disconnect": pass
+        tasks=[asyncio.create_task(stream()),asyncio.create_task(disconnect())]
+        try:
+            await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:task.cancel()
+            await asyncio.gather(*tasks,return_exceptions=True)
+    finally:
+        coordinator.unsubscribe(actor)
+        with suppress(RuntimeError,WebSocketDisconnect):
+            await socket.close()
+
+
 @app.websocket("/ws/{key}")
 async def watch(socket: WebSocket, key: str):
     try:
@@ -358,13 +518,19 @@ async def watch(socket: WebSocket, key: str):
     if not who or not match or (match.mode != "online" and not any(p.identity == who for p in match.players)):
         await socket.close(1008)
         return
+    actor=row["lineage"] or row["guest"]
+    spectator=match.public and not match.participant(who,actor)
+    if spectator and sum(match.spectators.values())>=64:
+        await socket.close(1008)
+        return
     await socket.accept()
+    if spectator:match.spectators[actor]=match.spectators.get(actor,0)+1
     async def stream():
         first = True
         while True:
             changed = match.changed
             frame = match.latest or {"events": [], "phase": match.phase}
-            packet = {"seed": match.seed, "frame": match.frame_for(who, frame)}
+            packet = {"seed":match.seed,"frame":match.frame_for(who,frame),"match":match.id,"mode":match.mode,"labels":match.labels,"participant":match.participant(who,row["lineage"] or row["guest"])}
             private = packet["frame"].get("debug") or packet["frame"]["events"]
             if (first or private) and identity(session(socket)) != who:
                 return
@@ -390,5 +556,8 @@ async def watch(socket: WebSocket, key: str):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if spectator:
+            if match.spectators.get(actor,0)<=1:match.spectators.pop(actor,None)
+            else:match.spectators[actor]-=1
         with suppress(RuntimeError, WebSocketDisconnect):
             await socket.close()

@@ -4,9 +4,12 @@ from dataclasses import dataclass, field
 import logging
 import os
 import secrets
+from typing import Callable
 
 from engine.game import DEFAULT_DURATION, Game, HZ, VERSION
 from server.storage import retain
+from server.economy import quote, settle, award_match
+from server.exhibition import CPU_PROGRAMS
 
 LOGGER = logging.getLogger(__name__)
 
@@ -18,6 +21,9 @@ class Player:
     code: str
     weapons: tuple[str, ...]
     debug: bool = False
+    label: str = ""
+    skin: str = "standard"
+    actor: str = ""
 
 
 @dataclass
@@ -32,6 +38,19 @@ class Match:
     finished_at: float | None = None
     replay: dict | None = None
     changed: asyncio.Event = field(default_factory=asyncio.Event)
+    canceled: asyncio.Event = field(default_factory=asyncio.Event)
+    accepting: bool = False
+    deadline: float | None = None
+    notify: Callable | None = None
+    spectators: dict[str,int] = field(default_factory=dict)
+
+    @property
+    def public(self):
+        return self.mode in ("online", "esibizione")
+
+    @property
+    def labels(self):
+        return [p.label or "Robot "+"AB"[i] for i,p in enumerate(self.players)]
 
     tracing: list[bool] = field(init=False)
     turns: list[dict] = field(default_factory=lambda: [{}, {}])
@@ -42,6 +61,9 @@ class Match:
     def owned(self, identity):
         return [i for i, p in enumerate(self.players) if identity and p.identity == identity]
 
+    def participant(self,identity,actor):
+        return bool(self.owned(identity)) or bool(actor and any(p.actor==actor for p in self.players))
+
     def sources(self, identity):
         return {i: self.players[i].code for i in self.owned(identity)}
 
@@ -51,8 +73,14 @@ class Match:
 
     def publish(self, frame):
         self.latest = {**frame, "phase": self.phase}
+        if self.public and frame.get("bots"):
+            current=quote(frame)
+            if current:
+                current["open"] = current["open"] and self.accepting and not self.canceled.is_set()
+                self.latest["quote"] = current
         self.changed.set()
         self.changed = asyncio.Event()
+        if self.notify: self.notify()
 
     def frame_for(self, identity, frame):
         events = [event for event in frame["events"] if self.players[event["bot"]].identity == identity]
@@ -75,6 +103,46 @@ class Coordinator:
         self.matches = {}
         self.current = {}
         self.work = asyncio.Event()
+        self.live_changed = asyncio.Event()
+        self.active = None
+        self.viewers = 0
+        self.viewing: dict[str,int] = {}
+        self.max_viewers = 64
+        self.exhibition_duration=max(12,min(90,int(os.getenv("SCRAP_EXHIBITION_DURATION","60"))))
+
+    def bump_live(self):
+        self.live_changed.set()
+        self.live_changed = asyncio.Event()
+
+    def subscribe(self,actor=""):
+        if self.viewers >= self.max_viewers: return False
+        self.viewers += 1
+        if actor:self.viewing[actor]=self.viewing.get(actor,0)+1
+        self.work.set()
+        self.bump_live()
+        return True
+
+    def unsubscribe(self,actor=""):
+        self.viewers = max(0,self.viewers-1)
+        if actor and actor in self.viewing:
+            if self.viewing[actor]<=1:self.viewing.pop(actor,None)
+            else:self.viewing[actor]-=1
+        if not self.viewers and self.active and self.active.mode=="esibizione":
+            self.active.canceled.set()
+            self.active.accepting=False
+        self.work.set()
+        self.bump_live()
+
+    def public_match(self):
+        return self.active if self.active and self.active.public else None
+
+    def spectator_present(self,match,actor):
+        return bool(actor and (self.viewing.get(actor,0) or match.spectators.get(actor,0)))
+
+    def exhibition(self):
+        names = secrets.SystemRandom().sample(list(CPU_PROGRAMS),2)
+        players=tuple(Player("",None,CPU_PROGRAMS[name],("standard",),label=name) for name in names)
+        return Match(secrets.token_hex(12),players,secrets.randbits(32),"esibizione",notify=self.bump_live)
 
     def prune(self):
         now = asyncio.get_running_loop().time()
@@ -87,7 +155,7 @@ class Coordinator:
             self.matches[key].turns = [{}, {}]
         for key in finished:
             match = self.matches[key]
-            if now - match.finished_at > 600:
+            if now - match.finished_at > 600 or key in finished[:-32]:
                 del self.matches[key]
                 for player in match.players:
                     if self.current.get(player.identity) == key:
@@ -116,41 +184,93 @@ class Coordinator:
                 self.current[player.identity] = match.id
                 self.waiting.pop(player.identity, None)
         self.jobs.append(match)
+        if self.active and self.active.mode=="esibizione":
+            self.active.canceled.set()
+            self.active.accepting=False
         self.work.set()
         return match.id
 
     async def worker(self):
         while True:
             await self.work.wait()
-            while self.jobs:
-                match = self.jobs.popleft()
+            self.work.clear()
+            while self.jobs or (self.viewers and self.sandbox):
+                if self.jobs:
+                    match=self.jobs.popleft()
+                    if match.public: match.notify=self.bump_live
+                else:
+                    match=self.exhibition()
+                    self.matches[match.id]=match
+                self.active=match
+                self.bump_live()
                 try:
                     await self.play(match)
+                except asyncio.CancelledError:
+                    match.accepting=False
+                    if match.public: settle(match.id)
+                    raise
                 except Exception:
-                    LOGGER.exception("Match failed: %s", match.id)
-                    match.phase = "errore"
-                    match.publish({**(match.latest or {}), "events": []})
+                    LOGGER.exception("Match failed: %s",match.id)
+                    match.accepting=False
+                    if match.public:
+                        await asyncio.to_thread(settle,match.id)
+                    match.phase="errore"
+                    match.publish({**(match.latest or {}),"events":[]})
                 finally:
-                    match.finished_at = asyncio.get_running_loop().time()
+                    match.finished_at=asyncio.get_running_loop().time()
                     self.prune()
-            self.work.clear()
+                # Brief display of public result; any queued human match wins priority.
+                if match.public and self.viewers and not self.jobs and not match.canceled.is_set():
+                    self.work.clear()
+                    try:
+                        await asyncio.wait_for(self.work.wait(),timeout=3)
+                    except TimeoutError:
+                        pass
+                self.active=None
+                # Exhibitions never accumulate replay/trace state in memory.
+                if match.mode=="esibizione":
+                    self.matches.pop(match.id,None)
+                self.bump_live()
+                self.work.clear()
+
+    async def cancel_exhibition(self,match):
+        match.accepting=False
+        await asyncio.to_thread(settle,match.id)
+        match.phase="annullata"
+        match.publish({**(match.latest or {}),"events":[],"winner":None,"quote":None})
 
     async def play(self, match):
-        game = Game(match.seed, [p.weapons for p in match.players], self.duration)
+        duration = self.exhibition_duration if match.mode=="esibizione" else self.duration
+        game = Game(match.seed, [p.weapons for p in match.players], duration)
+        for bot,player in zip(game.bots,match.players):
+            bot.skin=player.skin
         match.arena = game.map
         frames = [game.frame()]
         match.phase = "conto alla rovescia"
         for remaining in range(self.countdown, 0, -1):
             match.publish({**frames[0], "countdown": remaining})
-            await asyncio.sleep(1)
+            try:
+                await asyncio.wait_for(match.canceled.wait(),timeout=1)
+                await self.cancel_exhibition(match)
+                return
+            except TimeoutError:
+                pass
+        if match.canceled.is_set():
+            await self.cancel_exhibition(match)
+            return
         match.phase = "in corso"
+        loop=asyncio.get_running_loop()
+        started=loop.time()
+        ends_at=started+duration
+        match.deadline=ends_at
+        match.accepting=match.public
         match.publish(frames[0])
-        loop = asyncio.get_running_loop()
-        started = loop.time()
-        ends_at = started + self.duration
         errors = [0, 0]
         events = []
         while game.winner is None:
+            if match.canceled.is_set():
+                await self.cancel_exhibition(match)
+                return
             # The simulation is fixed-step, but a slow guest must not extend
             # the real duration of an arena indefinitely. No incomplete round
             # is applied when the deadline expires while awaiting both robots.
@@ -167,12 +287,16 @@ class Coordinator:
                     async with asyncio.timeout_at(ends_at):
                         results = []
                         for i, player in enumerate(match.players):
+                            if match.canceled.is_set(): break
                             results.append(await asyncio.to_thread(
                                 self.sandbox.decide, player.code, game.sensors[i], game.bots[i].memory, tracing[i]))
                 except TimeoutError:
                     game.timeout()
                     frames.append(game.frame(events))
                     break
+                if match.canceled.is_set():
+                    await self.cancel_exhibition(match)
+                    return
                 if loop.time() >= ends_at:
                     game.timeout()
                     frames.append(game.frame(events))
@@ -208,12 +332,21 @@ class Coordinator:
                 events.clear()
                 if not game.winner:
                     match.publish(frames[-1])
+            if game.winner:
+                match.accepting=False
+                break
             deadline = started + game.tick / HZ
             await asyncio.sleep(max(0, min(deadline, ends_at) - loop.time()))
+        match.accepting=False
         replay = {"id": match.id, "engine": VERSION, "hz": HZ, "seed": match.seed,
                   "arena": game.map, "frames": frames}
         if any(player.profile for player in match.players):
             await asyncio.to_thread(retain, match.id, match.players, replay, match.turns)
-        match.replay = replay
+        if match.mode!="esibizione" and game.tick>=150:
+            await asyncio.to_thread(award_match,match.id,match.players,replay,match.mode)
+        if match.public:
+            await asyncio.to_thread(settle,match.id,game.winner if game.finish_reason!="errore_script" else None)
+        if match.mode!="esibizione":
+            match.replay = replay
         match.phase = "conclusa"
         match.publish(frames[-1])

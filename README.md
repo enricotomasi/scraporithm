@@ -1,4 +1,4 @@
-# Scraporithm · v0.4.0
+# Scraporithm · v0.5.0
 
 **Write code. Build bots. Watch them fight.**
 
@@ -7,6 +7,14 @@
 ## English
 
 **Scraporithm is a programming game where your code fights for you.** Two robots programmed in Python battle in a 2D platform arena. Open the workshop as a guest, edit your robot's program and start a training match. For an online match, open two independent sessions and select **Pronto per il multiplayer** (Ready for multiplayer) in both.
+
+### Live arena and free Tokens
+
+The home page opens the live arena. When a public human match is not running and at least one spectator is connected, two of ten distinct CPU programs are randomly selected for a short exhibition. Human matches take priority, private training is never broadcast, and CPU exhibitions stop when all spectators leave. There is only one runner and one match at a time; exhibition duration defaults to 60 seconds.
+
+Every guest receives 100 free virtual **Tokens**, managed server-side. Predict A or B from public integrity/energy/state and the displayed dynamic multiplier: 1–25 Tokens, one prediction per match, fixed odds at acceptance, no predictions by participants or near the end. A draw, interruption or server restart refunds pending stakes. Tokens have no real-world value: they cannot be bought, redeemed, transferred or converted to money or cryptocurrency. Registration only asks for username/password and atomically transfers the guest balance, unlocked components and pending predictions to the new account. Logging into an existing account never adds a guest balance.
+
+The standard component and workshop are free forever. Optional alternative components retain their existing same-physics trade-offs and maximum two equipped; cosmetic patterns are visual only and preserve the A/B markings. Qualified human online play earns 3 Tokens for a win or 1 for another outcome, with a once-per-opponent daily limit and 10 Tokens total per UTC day. A genuinely active free training at zero balance can restore 5 Tokens once per UTC day, within that cap. These provisional economy values may be adjusted after playtesting.
 
 ### Workshop and training
 
@@ -51,7 +59,7 @@ npm --prefix client run build
 
 The development database is created at `data/scraporithm.sqlite3`. For a quick test, set `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` on the backend process. The default match limit is 150 seconds after the starting countdown. If the time expires without a knockout, the match is a draw, regardless of remaining integrity. The server also enforces a real-time deadline if simulation falls behind; the arena displays the remaining time and the result reason.
 
-For browser tests, use a dedicated local instance with `SCRAP_DURATION=7`, the default countdown and Chromium installed. With the frontend and backend running, execute `node client/tests/battle.mjs` and `node client/tests/training.mjs`. Set `CHROMIUM` to the executable path and `SCRAP_TEST_URL` to the test instance address if needed. The second test uses an iPhone 13 profile, viewport and touch input.
+For browser tests, use a dedicated local instance with `SCRAP_DURATION=7`, the default countdown and Chromium installed. With the frontend and backend running, execute `node client/tests/battle.mjs`, `node client/tests/training.mjs` and `node client/tests/live.mjs`. Set `CHROMIUM` to the executable path and `SCRAP_TEST_URL` to the test instance address if needed. The second test uses an iPhone 13 profile, viewport and touch input.
 
 ### Docker and VPS
 
@@ -75,6 +83,14 @@ The backend is limited by default to 640 MiB and 1.25 CPU. The frontend is limit
 ## Italiano
 
 **Scraporithm è un gioco di programmazione in cui a combattere è il tuo codice.** Due robot programmati in Python si affrontano in un’arena platform 2D. Apri l’officina come ospite, modifica il programma e avvia un allenamento. Per una partita online, apri due sessioni indipendenti e premi **Pronto per il multiplayer** in entrambe.
+
+### Arena in diretta e Token gratuiti
+
+La home apre l’arena in diretta. Se non c’è una partita umana pubblica e almeno uno spettatore è collegato, vengono sorteggiati due dei dieci algoritmi CPU distinti per una breve esibizione. Le partite umane hanno priorità, gli allenamenti privati non sono trasmessi e le esibizioni si fermano quando non restano spettatori. Esiste un solo runner e una sola partita alla volta; l’esibizione dura al massimo 60 secondi per impostazione predefinita.
+
+Ogni ospite riceve 100 **Token** virtuali gratuiti, gestiti dal server. Pronostica A o B osservando integrità, energia e stato pubblico: da 1 a 25 Token, un pronostico per incontro, quota fissata alla conferma; esclusi i partecipanti e le fasi finali. Patta, interruzione e riavvio del server rimborsano i pronostici pendenti. I Token non hanno valore reale: non si comprano, non si riscattano, non si trasferiscono e non si convertono in denaro o criptovalute. Registrarsi richiede solo nome utente e password e trasferisce atomicamente saldo ospite, componenti e pronostici pendenti al nuovo profilo. Accedere a un profilo esistente non accredita il saldo ospite.
+
+Arma standard e Officina restano sempre gratuite. I componenti alternativi conservano i compromessi della fisica esistente e al massimo due sono equipaggiabili; le livree sono solo estetiche e mantengono le marcature A/B. Una partita online umana qualificata assegna 3 Token al vincitore o 1 agli altri, una volta per avversario al giorno e fino a 10 Token totali per giorno UTC. A saldo zero, un allenamento gratuito realmente attivo può restituire 5 Token una volta per giorno UTC, entro lo stesso tetto. I parametri dell’economia sono provvisori e potranno essere riequilibrati dopo le prove.
 
 ### Officina e allenamento
 
@@ -119,7 +135,7 @@ npm --prefix client run build
 
 Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prova rapida, imposta `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` sul processo backend. Il limite predefinito è 150 secondi dal termine del countdown. Se il tempo scade senza KO, la partita è patta indipendentemente dall’integrità residua. Il server impone anche un limite in tempo reale se la simulazione rallenta; nell’arena sono visibili il tempo rimasto e il motivo del risultato.
 
-Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs` e `node client/tests/training.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
+Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs`, `node client/tests/training.mjs` e `node client/tests/live.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
 
 ### Docker e VPS
 

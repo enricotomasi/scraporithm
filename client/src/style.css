@@ -153,3 +153,23 @@ progress { accent-color: var(--accent); }
 }
 
 .arena-legend { margin: .35rem 0 0; font-size: .73rem; color: var(--muted); }
+
+nav { flex-wrap:wrap; }
+.forecast { padding:.85rem 1rem; margin:.7rem 0; }
+.forecast-head { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:.5rem; }
+.forecast-head p,.forecast-rule,.public-explanation { font-size:.78rem; margin:.25rem 0; color:var(--muted); }
+#wallet { color:var(--accent); font-variant-numeric:tabular-nums; }
+.forecast-controls { display:grid; grid-template-columns: minmax(70px,.4fr) minmax(0,1fr) minmax(0,1fr); align-items:end; gap:.5rem; }
+.forecast-controls label { display:grid; gap:.25rem; font-size:.8rem; }
+.forecast-controls input { width:100%; min-width:0; }
+.forecast-controls button { min-width:0; overflow-wrap:anywhere; }
+#predict-a { border-color:#ff765f; }
+#predict-b { border-color:#64c6fa; }
+#forecast-status,#last-prediction { margin:.5rem 0; font-size:.88rem; }
+#save-wallet { margin-top:.75rem; border-top:1px solid var(--edge); padding-top:.6rem; }
+#save-wallet summary { color:var(--accent); cursor:pointer; font-weight:650; }
+#save-wallet p { font-size:.8rem; margin:.4rem 0; }
+.quick-account { display:flex; flex-wrap:wrap; gap:.55rem; align-items:end; }
+.quick-account label { display:grid; min-width:0; flex:1 1 9rem; font-size:.8rem; gap:.25rem; }
+.quick-account input { width:100%; min-width:0; }
+@media(max-width:680px){.forecast {padding:.6rem;} .forecast-controls {grid-template-columns:1fr 1fr;} .forecast-controls label {grid-column:1/-1;max-width:100px;} nav button{padding:.45rem .6rem;font-size:.81rem;}}

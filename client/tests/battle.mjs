@@ -9,6 +9,7 @@ async function make(width) {
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(20000);
   await page.goto(process.env.SCRAP_TEST_URL || 'http://127.0.0.1:3000/');
+  await page.click('#workshop-nav');
   await page.getByText('Runner WASI attivo').waitFor();
   pages.push(page);
   return page;

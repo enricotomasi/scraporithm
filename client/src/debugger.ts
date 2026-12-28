@@ -126,13 +126,16 @@ class PublicPanel {
   constructor(parent: HTMLElement, index: number) {
     const details = document.createElement('details');
     const title = document.createElement('summary');
-    title.textContent = 'Azioni pubbliche · ' + 'AB'[index];
-    details.open = !matchMedia('(max-width: 680px)').matches;
-    details.append(title, this.history);
+    title.textContent = 'Debugger pubblico · ' + 'AB'[index];
+    details.open = true;
+    const explanation=document.createElement('p');
+    explanation.textContent='Azioni osservabili, non codice né intenzioni.';
+    explanation.className='public-explanation';
+    details.append(title, explanation, this.history);
     parent.append(details);
   }
 
-  draw(bot: PublicRobot, tick: number, reset: boolean) {
+  draw(bot: PublicRobot, tick: number, reset: boolean, charging=false) {
     if (reset) {
       this.history.replaceChildren();
       this.last = '';
@@ -140,7 +143,8 @@ class PublicPanel {
     const actions = bot.moves?.length ? bot.moves : [bot.action];
     const current = [...actions];
     if (bot.shield && !current.includes('scudo')) current.push('scudo attivo');
-    if (bot.cooldown && !current.includes('fuoco')) current.push('ricarica');
+    if (bot.cooldown && !current.includes('fuoco')) current.push('ricarica arma');
+    if(charging) current.push('ricarica energia');
     const text = current.join(' · ');
     if (text === this.last) return;
     this.last = text;
@@ -175,10 +179,10 @@ export function setupPanels(sources: Sources, enabled: Switches, toggle?: (slot:
   }
 }
 
-export function drawTurn(frame: Turn & { bots: PublicRobot[]; tick: number }, enabled?: Switches, ended = false, seek = false) {
+export function drawTurn(frame: Turn & { bots: PublicRobot[]; tick: number; sensors?: {in_ricarica?:boolean}[] }, enabled?: Switches, ended = false, seek = false) {
   panels.forEach((panel, slot) => {
     if (enabled) panel.update(!!enabled[slot], ended);
     if (frame.turn !== undefined || seek) panel.draw(frame.turn, frame.debug?.[slot]);
   });
-  if (frame.bots) publicPanels.forEach((panel, slot) => panel.draw(frame.bots[slot], frame.tick, seek));
+  if (frame.bots) publicPanels.forEach((panel, slot) => panel.draw(frame.bots[slot], frame.tick, seek, !!frame.sensors?.[slot]?.in_ricarica));
 }

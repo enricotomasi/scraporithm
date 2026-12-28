@@ -9,11 +9,11 @@
 <body>
   <header class="masthead">
     <a href="/" class="brand"><span class="mark">▦</span> SCRAP<span>ORITHM</span></a>
-    <nav aria-label="Navigazione"><button id="workshop-nav" class="selected">Officina</button><button id="lobby-nav">Lobby</button><button id="profile-nav">Profilo</button></nav>
+    <nav aria-label="Navigazione"><button id="live-nav" class="selected">Diretta</button><button id="workshop-nav">Officina</button><button id="lobby-nav">Lobby</button><button id="profile-nav">Profilo</button></nav>
     <span id="session-label" class="session">Ospite</span>
   </header>
   <main>
-    <section id="workshop">
+    <section id="workshop" hidden>
       <div class="page-title"><div><p class="eyebrow">SCRAPORITHM / LABORATORIO</p><h1>Officina<span>.</span></h1><p>Programma il tuo robot e mettilo alla prova nell’arena.</p></div><div class="status" id="runner-status">Verifica runner…</div></div>
       <div class="work-grid">
         <article class="panel editor-panel">
@@ -25,7 +25,7 @@
         <aside class="side">
           <article class="panel settings">
             <h2>Equipaggiamento</h2><fieldset id="weapons"><legend>Armi · massimo due</legend></fieldset>
-            <label>Avversario <select id="opponent"><option value="facile">Facile</option><option value="medio">Medio</option><option value="difficile">Difficile</option></select></label>
+            <label>Livrea <select id="skin"><option value="standard">Standard</option></select></label><label>Avversario <select id="opponent"><option value="facile">Facile</option><option value="medio">Medio</option><option value="difficile">Difficile</option></select></label>
             <label>Seed arena <input id="seed" type="number" min="0" max="4294967295" placeholder="Casuale"></label>
             <label class="trace-option"><input id="trace" type="checkbox"> Registra debugger Python</label>
             <button id="train" class="primary">Avvia allenamento <span>↗</span></button>
@@ -53,11 +53,11 @@
     <section id="profile" hidden><div class="page-title"><div><h1>Profilo<span>.</span></h1><p id="profile-info"></p></div></div>
       <form id="account" class="panel settings"><label>Nome utente<input id="username" autocomplete="username" required pattern="[a-zA-Z0-9_\-]{3,24}"></label>
       <label>Password<input id="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required></label>
-      <div class="editor-tools"><button type="submit" value="login">Accedi</button><button type="submit" value="register">Registrati</button></div></form>
+      <p>Registrati per salvare il saldo ospite; accedere a un profilo esistente non somma i saldi.</p><div class="editor-tools"><button type="submit" value="login">Accedi</button><button type="submit" value="register">Registrati</button></div></form>
       <button id="logout" hidden>Esci</button><div id="unlocks" class="listing"></div><h2>Storico</h2><div id="history" class="listing"></div>
     </section>
-    <section id="battle" hidden>
-      <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite"></p><output id="battle-clock" role="timer" aria-label="Tempo rimanente" hidden></output></div><div class="battle-tools"><button id="toggle-pov" aria-pressed="true" aria-controls="pov-overlay">Viste robot</button><button id="back">Torna all’officina</button></div></div>
+    <section id="battle">
+      <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite">Connessione alla diretta…</p><output id="battle-clock" role="timer" aria-label="Tempo rimanente" hidden></output></div><div class="battle-tools"><button id="toggle-pov" aria-pressed="true" aria-controls="pov-overlay">Viste robot</button><button id="back">Torna all’officina</button></div></div>
       <div class="panel arena-panel"><div id="game"></div>
         <aside id="pov-overlay" aria-label="Viste dei sensori dei robot">
           <article class="pov sensor robot-0"><h2>Vista robot A ▲</h2><canvas id="sensor-a" width="480" height="220"></canvas></article>
@@ -66,6 +66,20 @@
       </div>
       <p class="arena-legend">Casse con X e piattaforme: ostacoli solidi. Strutture scure sullo sfondo: decorazioni.</p>
       <div class="stats-grid" id="stats"></div>
+      <article id="forecast" class="panel forecast" hidden>
+        <div class="forecast-head"><div><h2>Pronostico · Token</h2><p>Solo gioco: Token gratuiti, non trasferibili, senza valore reale.</p></div><strong id="wallet">100 Token</strong></div>
+        <p id="forecast-status" aria-live="polite">In attesa delle quote…</p>
+        <div class="forecast-controls"><label>Token <input id="stake" type="number" min="1" max="25" value="5" aria-label="Token del pronostico"></label>
+          <button id="predict-a" disabled>Robot A ▲</button><button id="predict-b" disabled>Robot B ◆</button>
+        </div>
+        <p class="forecast-rule">Una previsione per partita. Quota fissata alla conferma; pareggio o annullamento = rimborso. Officina e arma standard sono sempre gratuite. A saldo zero, un allenamento attivo al giorno può restituire 5 Token.</p>
+        <p id="last-prediction" aria-live="polite"></p>
+        <details id="save-wallet"><summary>Conserva i tuoi Token e componenti</summary><p>Usa un nome utente e password per ritrovare il saldo. Nessuna email richiesta.</p>
+          <form id="quick-account" class="quick-account"><label>Nome utente<input id="quick-name" autocomplete="username" required pattern="[a-zA-Z0-9_\-]{3,24}"></label>
+          <label>Password<input id="quick-password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+          <button type="submit">Salva il mio profilo</button></form>
+        </details>
+      </article>
       <div class="stats-grid" id="debuggers" hidden></div>
       <div id="replay-controls" class="panel editor-tools" hidden><button id="play">Pausa</button><button id="step">Turno successivo</button><input id="seek" type="range" min="0" value="0" aria-label="Avanzamento replay"><select id="speed" aria-label="Velocità replay"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="use-seed">Prova questo seed</button></div>
       <button id="open-replay" hidden>Riproduci incontro</button>

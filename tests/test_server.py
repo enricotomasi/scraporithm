@@ -268,3 +268,33 @@ def test_real_time_limit_does_not_wait_for_slow_guest(monkeypatch):
         assert final["tick"] == 0
         assert all(bot["action"] == "attesa" for bot in final["bots"])
     asyncio.run(run())
+
+
+def test_public_live_exhibition_guest_forecast_and_priority(live):
+    with (httpx.Client(base_url=live,trust_env=False) as spectator,
+          httpx.Client(base_url=live,trust_env=False) as human):
+        assert spectator.get("/api/session").json()["tokens"]==100
+        human.get("/api/session").raise_for_status()
+        with stream(spectator,live,"live") as channel:
+            deadline=time.monotonic()+30
+            while time.monotonic()<deadline:
+                packet=json.loads(channel.recv(timeout=10))
+                if packet.get("frame",{}).get("quote",{}).get("open"):
+                    break
+            else:pytest.fail("CPU exhibition quote unavailable")
+            assert packet["mode"]=="esibizione" and len(set(packet["labels"]))==2
+            assert "sources" not in packet and "debug" not in packet["frame"]
+            key=packet["match"];q=packet["frame"]["quote"]
+            body={"pick":"A","stake":5,"odds":q["odds"]["A"],"tick":q["tick"]}
+            assert spectator.post(f"/api/predictions/{key}",json=body).raise_for_status().json()["tokens"]==95
+            human_key=human.post("/api/training",json=PROGRAM).raise_for_status().json()["match"]
+            with stream(human,live,human_key) as own:
+                finish(own)
+            report=spectator.get(f"/api/predictions/{key}").raise_for_status().json()
+            assert report["tokens"]==100 and report["prediction"]["status"]=="refunded"
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            status=spectator.get("/api/lobby").raise_for_status().json()
+            if status["spectators"]==0 and status["live_mode"] is None:break
+            time.sleep(.1)
+        else:pytest.fail("CPU exhibition continued after last spectator disconnected")

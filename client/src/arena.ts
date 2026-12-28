@@ -8,17 +8,18 @@ export interface Arena {
 }
 export interface Robot {
   x: number; y: number; hp: number; energy: number; shield: number;
-  weapons: string[]; slot: number; cooldown: number; action: string; facing: number;
+  weapons: string[]; slot: number; cooldown: number; action: string; facing: number; skin?: string;
 }
 export interface Sensor {
-  x: number; y: number;
+  x: number; y: number; in_ricarica?: boolean;
   scan: { visibile: boolean; ricariche?: [number, number][]; x?: number; y?: number; raggi: [number, number, boolean][] };
 }
 import type { Turn } from "./debugger";
+export type Quote = { tick: number; odds: Record<"A"|"B",number>; open: boolean };
 export interface Frame extends Turn {
   tick: number; time: number; bots: Robot[]; sensors: Sensor[];
   bullets: [number, number, number][]; events: { bot: number; message: string }[];
-  winner: string | null; phase?: string; countdown?: number;
+  winner: string | null; phase?: string; countdown?: number; quote?: Quote | null;
   finish_reason?: "tempo_scaduto" | "ko" | "doppio_ko" | "errore_script" | null;
 }
 export const colors = [0xff765f, 0x64c6fa];
@@ -75,6 +76,8 @@ export class ArenaScene extends Phaser.Scene {
       art.fillRect(x - 7, y - 13, 14, 7);
       art.fillStyle(0x11181d).fillRect(x - 5, y - 11, 10, 4);
       art.fillStyle(0xe4f6ff).fillRect(x + bot.facing * 3 - 1, y - 11, 2, 3);
+      if (bot.skin === 'strisce') art.fillStyle(0xe4f6ff).fillRect(x-9,y-1,18,2).fillRect(x-9,y+3,18,2);
+      if (bot.skin === 'cornice') art.lineStyle(2,0xe4f6ff).strokeRect(x-9,y-7,18,14);
       art.fillStyle(0x36434c).fillRect(x - 11, y + 6, 22, 6);
       art.fillStyle(colors[i]).fillRect(x + (bot.facing > 0 ? 8 : -15), y, 7, 4);
       this.labels[i].setVisible(true).setPosition(Phaser.Math.Clamp(x, 20, 940), y - 25);

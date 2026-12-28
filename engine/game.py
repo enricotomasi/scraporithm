@@ -6,7 +6,7 @@ import random
 WIDTH, HEIGHT = 960, 440
 FLOOR = 406
 HZ = 30
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 DEFAULT_DURATION = 150
 SIGHT = 420
 RADIUS = 12
@@ -102,6 +102,7 @@ class Bot:
     action: str = "attesa"
     memory: dict = field(default_factory=dict)
     moves: list = field(default_factory=list)
+    skin: str = "standard"
 
 
 def jump(bot):
@@ -308,7 +309,7 @@ class Game:
             bots.append({"x": round(bot.x, 2), "y": round(bot.y, 2),
                          "hp": bot.hp, "energy": round(bot.energy, 1), "shield": bot.shield,
                          "weapons": bot.weapons, "slot": bot.slot, "cooldown": bot.cooldown,
-                         "action": bot.action, "moves": bot.moves, "facing": bot.facing})
+                         "action": bot.action, "moves": bot.moves, "facing": bot.facing, "skin": bot.skin})
         return {"tick": self.tick, "time": 0 if self.finish_reason == "tempo_scaduto" else max(0, round((self.end - self.tick) / HZ, 1)),
                 "bots": bots, "sensors": self.sensors,
                 "bullets": [[round(x, 1), round(y, 1), owner] for x, y, _, _, owner, _ in self.bullets],
