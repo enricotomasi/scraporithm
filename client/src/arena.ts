@@ -26,6 +26,8 @@ export const colors = [0xff765f, 0x64c6fa];
 export class ArenaScene extends Phaser.Scene {
   arena?: Arena;
   frame?: Frame;
+  predictedRobot?: number;
+  onChoicePosition?: (x:number,y:number)=>void;
   private background?: Phaser.GameObjects.Graphics;
   private layout?: Arena;
   private art?: Phaser.GameObjects.Graphics;
@@ -81,6 +83,7 @@ export class ArenaScene extends Phaser.Scene {
       art.fillStyle(0x36434c).fillRect(x - 11, y + 6, 22, 6);
       art.fillStyle(colors[i]).fillRect(x + (bot.facing > 0 ? 8 : -15), y, 7, 4);
       this.labels[i].setVisible(true).setPosition(Phaser.Math.Clamp(x, 20, 940), y - 25);
+      if(this.predictedRobot===i)this.onChoicePosition?.(x,y);
     });
   }
 }

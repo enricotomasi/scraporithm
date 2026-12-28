@@ -19,7 +19,7 @@ from runner.process import Runner
 from server.bots import BOTS, LEGACY_LEVELS, SIMPLE
 from server.matches import Coordinator, Player
 from server.storage import database, initialize, restore
-from server.economy import (START_TOKENS, MAX_STAKE, MIN_CLOCK, WEAPON_PRICES, COSMETIC_PRICES,
+from server.economy import (START_TOKENS, MAX_STAKE, MIN_CLOCK, MIN_BALANCE, WEAPON_PRICES, COSMETIC_PRICES,
                             accept, prediction, recover_pending, wallet, prune_guests)
 
 COOKIE = "scrap_session"
@@ -50,7 +50,7 @@ async def lifespan(app):
             runner.close()
 
 
-app = FastAPI(title="Scraporithm", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="Scraporithm", version="0.5.1", lifespan=lifespan)
 
 
 def same_origin(request):
@@ -269,11 +269,12 @@ def unlock_item(request, key, prices, column):
         table,account=wallet(db,owner)
         owned=json.loads(account[column])
         if key not in owned:
-            if account["tokens"]<prices[key]:
-                raise HTTPException(409,"Token insufficienti")
+            if account["tokens"]-prices[key]<MIN_BALANCE:
+                raise HTTPException(409,"Token insufficienti: l’ultimo Token è protetto")
             owned.append(key)
-            db.execute(f"UPDATE {table} SET tokens=tokens-?, {column}=? WHERE id=?",
-                       (prices[key],json.dumps(owned),owner))
+            if not db.execute(f"UPDATE {table} SET tokens=tokens-?, {column}=? WHERE id=? AND tokens-?>=?",
+                              (prices[key],json.dumps(owned),owner,prices[key],MIN_BALANCE)).rowcount:
+                raise HTTPException(409,"Token insufficienti")
     return user(row["profile"],row["guest"])
 
 

@@ -12,7 +12,7 @@ type Version = { id: string; name: string; code: string };
 type Replay = { sources?: Sources; seed: number; arena: Arena; frames: Frame[]; hz: number };
 type Lobby = { queued: boolean; current: string | null; matches: { id: string; phase: string }[] };
 type Page = 'workshop' | 'lobby' | 'profile' | 'battle';
-type Bet = {pick:'A'|'B';stake:number;odds:number;status:'pending'|'won'|'lost'|'refunded';payout:number};
+type Bet = {pick:'A'|'B';stake:number;paid?:number;odds:number;status:'pending'|'won'|'lost'|'refunded';payout:number};
 type WalletReply={tokens:number;prediction:Bet|null};
 type Packet={match:string|null;mode?:string;labels?:string[];participant?:boolean;arena?:Arena;frame?:Frame;seed?:number;sources?:Sources;tracing?:Switches;idle?:string};
 
@@ -20,6 +20,11 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const input = (id: string) => el<HTMLInputElement>(id);
 const select = (id: string) => el<HTMLSelectElement>(id);
 const scene = new ArenaScene();
+scene.onChoicePosition=(x,y)=>{
+  const marker=el('arena-choice');
+  marker.style.setProperty('--choice-x',(100*x/960).toFixed(2)+'%');
+  marker.style.setProperty('--choice-y',(100*Math.max(38,y-36)/440).toFixed(2)+'%');
+};
 const editor = new EditorView({
   doc: sessionStorage.getItem('scrap-draft') ?? '',
   parent: el('editor'),
@@ -94,6 +99,9 @@ function show(next: Page) {
     socket = undefined;
     playing = false;
     liveMode=false;
+    viewedMatch=undefined;
+    bet=null;
+    clearPredictionVisuals();
   }
   page = next;
   if(next==='workshop')editor.requestMeasure();
@@ -120,7 +128,11 @@ function button(label: string, action: () => void | Promise<void>) {
 function walletLabel(tokens:number) {
   if(profile) profile.tokens=tokens;
   el('session-label').textContent=(profile?.name??'Ospite')+' · '+tokens+' Token';
-  el('wallet').textContent=tokens+' Token';
+  el('wallet').textContent=tokens+' Token'+(tokens===1?' · protetto':'');
+  const stake=input('stake');
+  const max=Math.min(25,Math.max(1,tokens));
+  stake.max=String(max);
+  if(Number(stake.value)>max)stake.value=String(max);
 }
 
 function updateProfile() {
@@ -153,7 +165,7 @@ function updateProfile() {
     const control=button('Sblocca '+item+' · '+price+' Token',async()=>{
       profile=await api('/'+path+'/'+item,'POST');updateProfile();
     });
-    control.disabled=profile.tokens<price;unlocks.append(control);
+    control.disabled=profile.tokens<=price;unlocks.append(control);
   }
 }
 
@@ -192,6 +204,7 @@ function startView(mode: string, keepSocket=false) {
   participant=false;
   labels=['Robot A','Robot B'];
   currentQuote=null;bet=null;predictionReady=false;finishingMatch=undefined;
+  clearPredictionVisuals();
   el('forecast').hidden=true;
   replay = undefined;
   playing = false;
@@ -223,7 +236,11 @@ function statCard(index: number) {
   card.className = 'panel stat robot-' + index;
   const h = document.createElement('h2');
   h.textContent = ['A ▲','B ◆'][index]+' · '+labels[index];
-  card.append(h);
+  const badge=document.createElement('span');
+  badge.className='prediction-badge';
+  badge.textContent='✓ IL TUO ROBOT';
+  badge.hidden=true;
+  card.append(h,badge);
   for (const [label, field] of [['Integrità', 'hp'], ['Energia', 'energy']]) {
     const row = document.createElement('label');
     const text = document.createElement('span');
@@ -304,23 +321,72 @@ function draw(frame: Frame, arena?: Arena, seed?: number) {
   }
 }
 
+function oddsText(odds:number){
+  return '×'+(odds/100).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function setText(node:HTMLElement,text:string){
+  if(node.textContent!==text)node.textContent=text;
+}
+function clearPredictionVisuals(){
+  scene.predictedRobot=undefined;
+  el('arena-choice').hidden=true;
+  el('game').setAttribute('aria-label','Arena');
+  el('locked-prediction').hidden=true;
+  for(const control of el('forecast').querySelectorAll<HTMLButtonElement>('.forecast-controls button')){
+    control.classList.remove('predicted-choice');
+    control.setAttribute('aria-pressed','false');
+    control.querySelector<HTMLElement>('.choice-mark')!.hidden=true;
+  }
+  for(const card of el('stats').querySelectorAll<HTMLElement>('.stat')){
+    card.classList.remove('predicted-robot');
+    card.querySelector<HTMLElement>('.prediction-badge')!.hidden=true;
+  }
+}
+
 function renderForecast(){
   const show=!!viewedMatch && !participant && (liveMode || el('battle-mode').textContent==='SPETTATORE');
   el('forecast').hidden=!show;
-  if(!show)return;
+  if(!show){clearPredictionVisuals();return;}
   const q=currentQuote;
   const open=!!q?.open && !bet && !betLoading && predictionReady;
   for(const side of ['A','B'] as const){
+    const index=side==='A'?0:1;
     const control=el<HTMLButtonElement>('predict-'+side.toLowerCase());
+    const selected=bet?.pick===side;
     control.disabled=!open;
+    control.classList.toggle('predicted-choice',selected);
+    control.setAttribute('aria-pressed',String(selected));
+    control.querySelector<HTMLElement>('.choice-mark')!.hidden=!selected;
+    setText(control.querySelector<HTMLElement>('.choice-name')!,side+' '+(side==='A'?'▲':'◆')+' · '+labels[index]);
     const odds=q?.odds[side];
-    control.textContent=side+' '+(side==='A'?'▲':'◆')+' · '+labels[side==='A'?0:1]+(odds?' · ×'+(odds/100).toFixed(2):'');
+    setText(control.querySelector<HTMLElement>('.choice-live')!,odds?'Quota attuale '+oddsText(odds):'Quota attuale —');
+    const card=el('stats').children[index] as HTMLElement|undefined;
+    if(card){
+      card.classList.toggle('predicted-robot',selected);
+      card.querySelector<HTMLElement>('.prediction-badge')!.hidden=!selected;
+    }
   }
-  const status=bet? (bet.status==='pending'?'Registrato: '+bet.pick+' · '+bet.stake+' Token · ×'+(bet.odds/100).toFixed(2):
-      ({won:'Vinto: +',lost:'Perso: ',refunded:'Rimborsato: +'}[bet.status])+ (bet.status==='lost'?bet.stake:bet.payout)+' Token')
+  scene.predictedRobot=bet?(bet.pick==='A'?0:1):undefined;
+  const marker=el('arena-choice');
+  marker.hidden=!bet||!scene.frame?.bots;
+  el('locked-prediction').hidden=!bet;
+  if(bet){
+    const index=bet.pick==='A'?0:1;
+    setText(el('arena-choice-side'),'· '+bet.pick);
+    el('game').setAttribute('aria-label','Arena · Il tuo robot '+bet.pick+' · '+labels[index]);
+    setText(el('locked-summary'),'Hai puntato '+bet.stake+' Token su '+bet.pick+' · '+labels[index]);
+    setText(el('locked-odds'),'Quota fissata '+oddsText(bet.odds));
+    const paid=bet.paid??bet.stake;
+    el('locked-debit').hidden=paid===bet.stake;
+    if(paid<bet.stake)setText(el('locked-debit'),paid===0?'Nessun Token scalato: riserva protetta.':'Scalati '+paid+' Token · 1 Token protetto.');
+  }else{
+    el('game').setAttribute('aria-label','Arena');
+  }
+  const status=bet? (bet.status==='pending'?'Registrato: il tuo robot è evidenziato.':
+      ({won:'Vinto: +',lost:'Perso: ',refunded:'Rimborsato: +'}[bet.status])+ (bet.status==='lost'?(bet.paid??bet.stake):bet.payout)+' Token')
     :predictionReady?(open?'Scegli un robot e conferma i Token gratuiti.':'Pronostici chiusi o in attesa di avvio.')
     :'Caricamento saldo…';
-  if(el('forecast-status').textContent!==status)el('forecast-status').textContent=status;
+  setText(el('forecast-status'),status);
 }
 
 async function refreshBet(key:string,finished=false){
@@ -329,7 +395,7 @@ async function refreshBet(key:string,finished=false){
     walletLabel(reply.tokens);
     if(finished && reply.prediction && reply.prediction.status!=='pending'){
       const b=reply.prediction;
-      el('last-prediction').textContent='Ultima previsione: '+({won:'vinta',lost:'persa',refunded:'rimborsata',pending:'in attesa'}[b.status])+' · '+(b.status==='lost'?b.stake:b.payout)+' Token';
+      el('last-prediction').textContent='Ultima previsione: '+({won:'vinta',lost:'persa',refunded:'rimborsata',pending:'in attesa'}[b.status])+' · '+(b.status==='lost'?(b.paid??b.stake):b.payout)+' Token';
     }
     if(viewedMatch===key){bet=reply.prediction;predictionReady=true;renderForecast();}
   }catch(error){if(viewedMatch===key)notice(String(error));}
@@ -338,7 +404,8 @@ async function refreshBet(key:string,finished=false){
 async function placeBet(side:'A'|'B'){
   const key=viewedMatch,q=currentQuote,stake=Number(input('stake').value);
   if(!key||!q?.open||bet||participant||betLoading||!predictionReady)return;
-  if(!Number.isInteger(stake)||stake<1||stake>25){notice('Scegli da 1 a 25 Token.');return;}
+  const max=Math.min(25,profile.tokens);
+  if(!Number.isInteger(stake)||stake<1||stake>max){notice('Scegli da 1 a '+max+' Token.');return;}
   betLoading=true;renderForecast();
   try{
     const reply=await api<WalletReply>('/predictions/'+key,'POST',{pick:side,stake,odds:q.odds[side],tick:q.tick});

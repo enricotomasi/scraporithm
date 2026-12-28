@@ -58,7 +58,8 @@
     </section>
     <section id="battle">
       <div class="page-title"><div><p class="eyebrow" id="battle-mode">ARENA</p><h1>Arena<span>.</span></h1><p id="battle-info" aria-live="polite">Connessione alla diretta…</p><output id="battle-clock" role="timer" aria-label="Tempo rimanente" hidden></output></div><div class="battle-tools"><button id="toggle-pov" aria-pressed="true" aria-controls="pov-overlay">Viste robot</button><button id="back">Torna all’officina</button></div></div>
-      <div class="panel arena-panel"><div id="game"></div>
+      <div class="panel arena-panel"><div id="game" aria-label="Arena"></div>
+        <div id="arena-choice" class="arena-choice" hidden>✓ IL TUO ROBOT <span id="arena-choice-side"></span></div>
         <aside id="pov-overlay" aria-label="Viste dei sensori dei robot">
           <article class="pov sensor robot-0"><h2>Vista robot A ▲</h2><canvas id="sensor-a" width="480" height="220"></canvas></article>
           <article class="pov sensor robot-1"><h2>Vista robot B ◆</h2><canvas id="sensor-b" width="480" height="220"></canvas></article>
@@ -69,10 +70,16 @@
       <article id="forecast" class="panel forecast" hidden>
         <div class="forecast-head"><div><h2>Pronostico · Token</h2><p>Solo gioco: Token gratuiti, non trasferibili, senza valore reale.</p></div><strong id="wallet">100 Token</strong></div>
         <p id="forecast-status" aria-live="polite">In attesa delle quote…</p>
-        <div class="forecast-controls"><label>Token <input id="stake" type="number" min="1" max="25" value="5" aria-label="Token del pronostico"></label>
-          <button id="predict-a" disabled>Robot A ▲</button><button id="predict-b" disabled>Robot B ◆</button>
+        <div id="locked-prediction" class="locked-prediction" role="status" hidden>
+          <strong id="locked-summary"></strong>
+          <span id="locked-odds" class="locked-odds"></span>
+          <span id="locked-debit" class="locked-debit" hidden></span>
         </div>
-        <p class="forecast-rule">Una previsione per partita. Quota fissata alla conferma; pareggio o annullamento = rimborso. Officina e arma standard sono sempre gratuite. A saldo zero, un allenamento attivo al giorno può restituire 5 Token.</p>
+        <div class="forecast-controls"><label>Token <input id="stake" type="number" min="1" max="25" value="5" aria-label="Token del pronostico"></label>
+          <button id="predict-a" aria-pressed="false" disabled><span class="choice-mark" hidden>✓ IL TUO ROBOT</span><span class="choice-name">Robot A ▲</span><span class="choice-live">Quota attuale —</span></button>
+          <button id="predict-b" aria-pressed="false" disabled><span class="choice-mark" hidden>✓ IL TUO ROBOT</span><span class="choice-name">Robot B ◆</span><span class="choice-live">Quota attuale —</span></button>
+        </div>
+        <p class="forecast-rule">Una previsione per partita. Quota fissata alla conferma; in caso di pareggio o annullamento si rimborsano i Token realmente scalati. L’ultimo Token è sempre protetto: puoi pronosticare anche a saldo 1 e, se vinci, guadagni almeno 1 Token. Gli acquisti lasciano sempre 1 Token. Officina e arma standard restano gratuite; a saldo 1, un allenamento attivo al giorno può accreditare 5 Token.</p>
         <p id="last-prediction" aria-live="polite"></p>
         <details id="save-wallet"><summary>Conserva i tuoi Token e componenti</summary><p>Usa un nome utente e password per ritrovare il saldo. Nessuna email richiesta.</p>
           <form id="quick-account" class="quick-account"><label>Nome utente<input id="quick-name" autocomplete="username" required pattern="[a-zA-Z0-9_\-]{3,24}"></label>

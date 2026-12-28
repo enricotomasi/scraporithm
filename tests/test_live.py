@@ -152,13 +152,42 @@ def test_quote_deadline_and_participant_lineage(env):
     assert b.get("/api/session").json()["tokens"]==100
 
 
-def test_guest_without_tokens_can_still_program_and_train(env):
+def test_guest_at_reserve_can_still_program_and_train(env):
     c=Coordinator(FakeRunner());app.state.coordinator=c
     client=TestClient(app);client.get("/api/session").raise_for_status()
     with database() as db:
-        db.execute("UPDATE guest_wallets SET tokens=0")
-    assert client.get("/api/session").json()["tokens"]==0
+        db.execute("UPDATE guest_wallets SET tokens=1")
+    assert client.get("/api/session").json()["tokens"]==1
     payload={"code":PROGRAM,"weapons":["standard"]}
     assert client.post("/api/test",json=payload).status_code==200
     assert client.post("/api/training",json=payload).status_code==200
     assert client.post("/api/unlock/rapida").status_code==409
+
+
+def test_reserve_purchase_guard_and_guest_promotion(env):
+    c=Coordinator(FakeRunner());app.state.coordinator=c
+    client=TestClient(app);client.get("/api/session").raise_for_status()
+    with database() as db:
+        db.execute("UPDATE guest_wallets SET tokens=20")
+    assert client.post("/api/unlock/rapida").status_code==409
+    assert client.get("/api/session").json()["tokens"]==20
+    with database() as db:
+        db.execute("UPDATE guest_wallets SET tokens=21")
+    assert client.post("/api/unlock/rapida").raise_for_status().json()["tokens"]==1
+    assert client.post("/api/unlock/rapida").raise_for_status().json()["tokens"]==1
+    assert client.post("/api/cosmetics/strisce").status_code==409
+    m=active_public(c)
+    with database() as db:
+        actor=db.execute("SELECT lineage FROM session_lineages WHERE token=?",
+                        (token_hash(client.cookies.get("scrap_session")),)).fetchone()[0]
+    c.viewing[actor]=1
+    q=m.latest["quote"];body={"pick":"B","stake":1,"odds":q["odds"]["B"],"tick":q["tick"]}
+    receipt=client.post("/api/predictions/public",json=body).raise_for_status().json()
+    assert receipt["tokens"]==1 and receipt["prediction"]["paid"]==0
+    assert client.post("/api/predictions/public",json=body).status_code==409
+    result=client.post("/api/register",json=CREDENTIALS).raise_for_status().json()
+    assert result["tokens"]==1 and "rapida" in result["weapons"]
+    from server.economy import settle
+    settle("public","B");settle("public","B")
+    receipt=client.get("/api/predictions/public").raise_for_status().json()
+    assert receipt["tokens"]==2 and receipt["prediction"]["payout"]==1

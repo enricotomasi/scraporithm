@@ -5,6 +5,7 @@ from datetime import datetime, UTC
 from server.storage import database
 
 START_TOKENS = 100
+MIN_BALANCE = 1
 MAX_STAKE = 25
 MAX_BALANCE = 1_000_000
 MIN_CLOCK = 10
@@ -38,6 +39,7 @@ def migrate(db):
         odds INTEGER NOT NULL CHECK(odds BETWEEN 100 AND 400), tick INTEGER NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','won','lost','refunded')),
         payout INTEGER NOT NULL DEFAULT 0 CHECK(payout>=0), created INTEGER NOT NULL,
+        paid INTEGER CHECK(paid IS NULL OR (paid>=0 AND paid<=stake)),
         PRIMARY KEY(owner,match)
       );
       CREATE INDEX IF NOT EXISTS predictions_match ON predictions(match,status);
@@ -50,9 +52,22 @@ def migrate(db):
     """
     for statement in schema.split(";"):
         if statement.strip():db.execute(statement)
+    # Nullable for rollback compatibility: the 0.5.0 INSERT omits paid,
+    # and every legacy prediction was debited in full.
+    prediction_columns={row[1] for row in db.execute("PRAGMA table_info(predictions)")}
+    if "paid" not in prediction_columns:
+        db.execute("ALTER TABLE predictions ADD COLUMN paid INTEGER CHECK(paid IS NULL OR (paid>=0 AND paid<=stake))")
+    db.execute("UPDATE predictions SET paid=stake WHERE paid IS NULL")
     db.execute("INSERT OR IGNORE INTO session_lineages(token,lineage) SELECT token,guest FROM sessions")
     db.execute("""INSERT OR IGNORE INTO guest_wallets(id)
                   SELECT guest FROM sessions WHERE profile IS NULL AND expires>?""",(int(time.time()),))
+    # A legacy empty wallet with a pending, fully debited prediction is
+    # refunded at startup before applying the minimum, avoiding a double credit.
+    for table in ("profiles","guest_wallets"):
+        db.execute(f"""UPDATE {table} SET tokens=?
+                       WHERE tokens<? AND NOT EXISTS
+                       (SELECT 1 FROM predictions WHERE owner={table}.id AND status='pending')""",
+                   (MIN_BALANCE,MIN_BALANCE))
 
 
 def quote(frame):
@@ -89,7 +104,7 @@ def prune_guests(db):
 
 def prediction(owner, match):
     with database() as db:
-        item = db.execute("SELECT pick,stake,odds,tick,status,payout FROM predictions WHERE owner=? AND match=?",
+        item = db.execute("SELECT pick,stake,COALESCE(paid,stake) AS paid,odds,tick,status,payout FROM predictions WHERE owner=? AND match=?",
                           (owner, match)).fetchone()
         balance=wallet(db,owner)[1]["tokens"]
         return {"prediction": dict(item) if item else None, "tokens": balance}
@@ -105,23 +120,42 @@ def accept(owner, match, pick, stake, odds, tick):
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM predictions WHERE owner=? AND match=?", (owner,match)).fetchone():
             raise ValueError("Pronostico già registrato")
-        table,_=wallet(db,owner)
-        if not db.execute(f"UPDATE {table} SET tokens=tokens-? WHERE id=? AND tokens>=?",
-                          (stake,owner,stake)).rowcount:
+        table,account=wallet(db,owner)
+        balance=account["tokens"]
+        if stake>balance or balance<MIN_BALANCE:
             raise ValueError("Token insufficienti")
-        db.execute("""INSERT INTO predictions(owner,match,pick,stake,odds,tick,created)
-                    VALUES(?,?,?,?,?,?,?)""",(owner,match,pick,stake,odds,tick,int(time.time())))
+        # A player may forecast their whole balance, even at 1 Token, but
+        # the last Token is never debited. Record the actual debit separately.
+        paid=min(stake,balance-MIN_BALANCE)
+        if not db.execute(f"UPDATE {table} SET tokens=tokens-? WHERE id=? AND tokens>=? AND tokens-?>=?",
+                          (paid,owner,stake,paid,MIN_BALANCE)).rowcount:
+            raise ValueError("Token insufficienti")
+        db.execute("""INSERT INTO predictions(owner,match,pick,stake,paid,odds,tick,created)
+                    VALUES(?,?,?,?,?,?,?,?)""",
+                   (owner,match,pick,stake,paid,odds,tick,int(time.time())))
     return prediction(owner,match)
 
 
 def settle(match, winner=None):
-    """A missing winner (cancellation/restart/draw) refunds the full original stake."""
+    """Refund only debited Tokens; the protected reserve is never paid twice."""
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
         rows=db.execute("SELECT * FROM predictions WHERE match=? AND status='pending'",(match,)).fetchall()
         for row in rows:
             status = "refunded" if winner not in ("A","B") else "won" if row["pick"]==winner else "lost"
-            due = row["stake"] if status=="refunded" else row["stake"]*row["odds"]//100 if status=="won" else 0
+            stake=row["stake"]
+            paid=row["paid"] if row["paid"] is not None else stake
+            if status=="refunded":
+                due=paid
+            elif status=="won":
+                gross=stake*row["odds"]//100
+                # A correct 1-Token forecast from the protected reserve must
+                # make recovery possible even below ×2.00.
+                if stake==1 and paid==0:
+                    gross=max(gross,2)
+                due=max(0,gross-(stake-paid))
+            else:
+                due=0
             table,account=wallet(db,row["owner"])
             balance=account["tokens"]
             payout=min(due,max(0,MAX_BALANCE-balance))
@@ -131,7 +165,7 @@ def settle(match, winner=None):
             updated=db.execute("""UPDATE predictions SET status=?,payout=? WHERE owner=? AND match=? AND status='pending'""",
                                (status,payout,row["owner"],match))
             if updated.rowcount:
-                db.execute(f"UPDATE {table} SET tokens=tokens+? WHERE id=?", (payout,row["owner"]))
+                db.execute(f"UPDATE {table} SET tokens=MAX(?,tokens+?) WHERE id=?", (MIN_BALANCE,payout,row["owner"]))
                 db.execute("""DELETE FROM predictions WHERE owner=? AND status!='pending' AND match IN
                             (SELECT match FROM predictions WHERE owner=? AND status!='pending'
                              ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET 100)""",(row["owner"],row["owner"]))
@@ -142,14 +176,18 @@ def recover_pending():
     with database() as db:
         matches=[row[0] for row in db.execute("SELECT DISTINCT match FROM predictions WHERE status='pending'")]
     for match in matches: settle(match)
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        for table in ("profiles","guest_wallets"):
+            db.execute(f"UPDATE {table} SET tokens=? WHERE tokens<?",(MIN_BALANCE,MIN_BALANCE))
 
 
-def credit_reward(db,owner,opponent,match,day,desired,only_empty=False):
+def credit_reward(db,owner,opponent,match,day,desired,only_reserve=False):
     try:
         table,account=wallet(db,owner)
     except ValueError:
         return
-    if only_empty and account["tokens"]!=0:return
+    if only_reserve and account["tokens"]!=MIN_BALANCE:return
     earned=db.execute("SELECT COALESCE(SUM(amount),0) FROM token_rewards WHERE owner=? AND day=?",
                       (owner,day)).fetchone()[0]
     amount=min(desired,DAILY_REWARD_LIMIT-earned,max(0,MAX_BALANCE-account["tokens"]))
@@ -182,7 +220,7 @@ def award_match(match,players,replay,mode):
         if mode=="online":
             reward(db,match,players,replay)
         elif mode=="allenamento" and players[0].identity and not players[1].identity:
-            # At zero Tokens, a genuinely active free training can restore 5,
+            # At the protected reserve, a genuinely active free training can restore 5,
             # at most once per UTC day. The standard component is never locked.
             frames=replay["frames"];last=frames[-1]
             if last.get("finish_reason") in ("ko","doppio_ko","tempo_scaduto") and last["tick"]>=150:
@@ -191,5 +229,5 @@ def award_match(match,players,replay,mode):
                     any(move in ("salto","fuoco") for move in f["bots"][0].get("moves",[])) for f in frames
                 ):
                     owner=players[0].profile or players[0].identity
-                    credit_reward(db,owner,"training",match,datetime.now(UTC).date().isoformat(),5,only_empty=True)
+                    credit_reward(db,owner,"training",match,datetime.now(UTC).date().isoformat(),5,only_reserve=True)
         db.execute("DELETE FROM token_rewards WHERE day < date('now','-7 days')")

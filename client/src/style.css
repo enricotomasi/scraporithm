@@ -173,3 +173,44 @@ nav { flex-wrap:wrap; }
 .quick-account label { display:grid; min-width:0; flex:1 1 9rem; font-size:.8rem; gap:.25rem; }
 .quick-account input { width:100%; min-width:0; }
 @media(max-width:680px){.forecast {padding:.6rem;} .forecast-controls {grid-template-columns:1fr 1fr;} .forecast-controls label {grid-column:1/-1;max-width:100px;} nav button{padding:.45rem .6rem;font-size:.81rem;}}
+
+/* A prediction is personal and identified by type, words, checkmark and
+   border rather than color alone. Live odds remain visually distinct. */
+.arena-choice {
+  position:absolute; z-index:3; pointer-events:none;
+  left:clamp(4.65rem,var(--choice-x,50%),calc(100% - 4.65rem));
+  top:var(--choice-y,50%); transform:translate(-50%,-100%);
+  padding:.2rem .42rem; white-space:nowrap; border:2px solid #fff4d2;
+  background:#f7e4a8; color:#17150f; font:bold clamp(.64rem,1.1vw,.86rem)/1.2 system-ui,sans-serif;
+  box-shadow:0 2px 6px #000b; border-radius:3px;
+}
+.prediction-badge,.choice-mark {
+  display:inline-block; width:fit-content; padding:.2rem .42rem; border-radius:3px;
+  background:#f7e4a8; color:#17150f; font-size:.75rem; font-weight:800;
+  letter-spacing:.015em;
+}
+.prediction-badge { display:block; margin-top:.4rem; }
+#stats .predicted-robot { outline:2px solid #f7e4a8; outline-offset:-2px; }
+.locked-prediction {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .8rem;
+  background:#302a1e; color:#fff9e9; border:2px solid #f7e4a8;
+  border-radius:5px; padding:.65rem .8rem; margin:.6rem 0;
+  font-size:clamp(.85rem,1.6vw,1.02rem);
+}
+.locked-odds { font-weight:800; white-space:nowrap; color:#f7e4a8; }
+.locked-debit { flex-basis:100%; font-size:.8rem; color:#eee0bc; }
+.forecast-controls { align-items:stretch; }
+.forecast-controls label { align-self:end; }
+.forecast-controls button { display:flex; flex-direction:column; gap:.3rem; align-items:center; justify-content:center; min-height:3.75rem; }
+.choice-name { font-weight:650; }
+.choice-live { font-size:.8rem; }
+#predict-a.predicted-choice,#predict-b.predicted-choice {
+  opacity:1; border:3px double #fff4d2; background:#393122; color:#fff9e9;
+  box-shadow:inset 0 0 0 1px #fff4d2;
+}
+#predict-a.predicted-choice:disabled,#predict-b.predicted-choice:disabled { cursor:default; opacity:1; }
+@media(max-width:680px){
+  .arena-choice { left:clamp(3.75rem,var(--choice-x,50%),calc(100% - 3.75rem)); font-size:.62rem; padding:.15rem .25rem; }
+  .locked-prediction { padding:.5rem .55rem; }
+  .forecast-controls button { padding:.45rem .25rem; }
+}

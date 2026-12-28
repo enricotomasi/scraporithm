@@ -1,4 +1,12 @@
-# Verifica Scraporithm 0.5.0
+# Verifica Scraporithm 0.5.1
+
+- Il pronostico personale identifica il robot A o B con testo esplicito, spunta e contorno, nella visuale arena, nella scheda e sul pulsante scelto. La quota fissata è separata dalla quota attuale; le marcature si azzerano al cambio partita e non sono condivise con altri spettatori.
+- Il saldo non scende sotto un Token. Il server registra puntata e addebito effettivo separatamente, rimborsa soltanto l’addebito e non paga due volte la parte protetta. Se il solo Token protetto viene puntato e il pronostico è corretto, il guadagno minimo è un Token. Gli acquisti conservano la riserva; la ricompensa dell’allenamento gratuito può scattare al saldo minimo.
+- Migrazione dei saldi preesistenti a zero dopo il recupero dei pronostici pendenti; compatibilità con inserimenti legacy. Test su perdite, vittorie, rimborsi, riavvio, concorrenza, promozione ospite, acquisti e ricompense. **55 test Python passati**, build TypeScript/Vite completata.
+
+- Chromium desktop e profilo touch iPhone 13: pronostici A/B indipendenti, badge non sovrapposti agli indicatori, quote fissate/attuali, riserva, cambio partita, promozione, spettatore, allenamento, multiplayer, debugger e replay. Ispezione delle schermate desktop/mobile. Safari fisico non verificato.
+
+## Verifica precedente · v0.5.0
 
 - Diretta: una sola esibizione CPU fra dieci programmi distinti, attivata da WebSocket spettatore. Test di lifecycle e priorità verificano che il runner non esegua decisioni a zero spettatori, che una partita umana preempti la CPU e che l'ultimo spettatore disconnesso spenga l'esibizione. Gli allenamenti privati non sono pubblicati.
 - Portafogli ospiti da 100 Token esclusivamente virtuali, conversione atomica a profilo, isolamento fra sessioni, rifiuto della doppia conversione, login senza bonus aggiuntivo, componenti/livree e saldo zero verificati. La migrazione conserva colonne e dati legacy; la tabella sessioni originali rimane a quattro colonne, compatibile con rollback 0.4.

@@ -21,12 +21,68 @@ try{
   assert.match(await b.innerText('#session-label'),/100 Token/);
   assert.equal(await a.locator('#debuggers .debug').count(),0);
   assert.equal(await a.locator('#debuggers .public-actions').count(),2);
+  // Use only free, virtual component purchases in the test wallet to
+  // leave B with exactly 20 Tokens, then forecast its whole balance.
+  for(const path of ['/unlock/rapida','/unlock/pesante','/cosmetics/strisce','/cosmetics/cornice']){
+    const response=await b.evaluate(async path=>{
+      const r=await fetch('/api'+path,{method:'POST'});
+      return {ok:r.ok,status:r.status};
+    },path);
+    assert.ok(response.ok,'virtual component purchase '+path+': '+response.status);
+  }
+  await b.click('#profile-nav');
+  await b.locator('#profile-info').filter({hasText:/20 Token/}).waitFor();
+  await b.click('#live-nav');
+  await b.getByText('DIRETTA · CPU',{exact:true}).waitFor();
+  await b.locator('#forecast').waitFor();
+  await b.locator('#wallet').filter({hasText:/20 Token/}).waitFor();
   await a.waitForFunction(()=>!document.querySelector('#predict-a').disabled);
-  await a.fill('#stake','5');
+  await a.fill('#stake','2');
   await a.click('#predict-a');
   await a.locator('#forecast-status').filter({hasText:/Registrato/}).waitFor();
-  assert.match(await a.innerText('#wallet'),/95 Token/);
-  assert.match(await b.innerText('#wallet'),/100 Token/);
+  assert.match(await a.innerText('#wallet'),/98 Token/);
+  assert.match(await b.innerText('#wallet'),/20 Token/);
+  assert.equal(await b.locator('#locked-prediction').isVisible(),false);
+  assert.equal(await b.locator('#arena-choice').isVisible(),false);
+  assert.match(await a.innerText('#locked-summary'),/Hai puntato 2 Token su A ·/);
+  const fixedA=await a.innerText('#locked-odds');
+  assert.match(fixedA,/Quota fissata ×[0-9],[0-9]{2}/);
+  assert.equal(await a.locator('#predict-a').getAttribute('aria-pressed'),'true');
+  assert.equal(await a.locator('#predict-b').getAttribute('aria-pressed'),'false');
+  assert.ok(await a.locator('#stats .robot-0 .prediction-badge').isVisible());
+  assert.equal(await a.locator('#stats .robot-1 .prediction-badge').isVisible(),false);
+  assert.match(await a.innerText('#arena-choice'),/IL TUO ROBOT · A/);
+  assert.match(await a.locator('#predict-a .choice-live').innerText(),/Quota attuale ×[0-9],[0-9]{2}/);
+  assert.equal(await a.locator('#predict-a').evaluate(node=>getComputedStyle(node).opacity),'1');
+  assert.ok(await a.locator('#stats .robot-0').evaluate(card=>{
+    const badge=card.querySelector('.prediction-badge').getBoundingClientRect();
+    const meter=card.querySelector('label').getBoundingClientRect();
+    return badge.bottom<=meter.top;
+  }), 'badge must not overlap integrity meter');
+
+  await b.waitForFunction(()=>!document.querySelector('#predict-b').disabled);
+  await b.fill('#stake','20');
+  await b.click('#predict-b');
+  await b.locator('#forecast-status').filter({hasText:/Registrato/}).waitFor();
+  assert.match(await b.innerText('#wallet'),/1 Token · protetto/);
+  assert.equal(await b.locator('#stake').getAttribute('max'),'1');
+  assert.match(await b.innerText('#locked-summary'),/Hai puntato 20 Token su B ·/);
+  assert.match(await b.innerText('#locked-debit'),/Scalati 19 Token · 1 Token protetto/);
+  assert.equal(await b.locator('#predict-b').getAttribute('aria-pressed'),'true');
+  assert.equal(await b.locator('#predict-a').getAttribute('aria-pressed'),'false');
+  assert.ok(await b.locator('#stats .robot-1 .prediction-badge').isVisible());
+  assert.equal(await b.locator('#stats .robot-0 .prediction-badge').isVisible(),false);
+  assert.match(await b.innerText('#arena-choice'),/IL TUO ROBOT · B/);
+  assert.ok(await b.locator('#stats .robot-1').evaluate(card=>{
+    const badge=card.querySelector('.prediction-badge').getBoundingClientRect();
+    const meter=card.querySelector('label').getBoundingClientRect();
+    return badge.bottom<=meter.top;
+  }), 'mobile badge must not overlap integrity meter');
+  assert.equal(await a.innerText('#locked-odds'),fixedA);
+  if(process.env.SCRAP_TEST_SHOTS){
+    await a.screenshot({path:process.env.SCRAP_TEST_SHOTS+'/prediction-A-desktop.png',fullPage:true});
+    await b.screenshot({path:process.env.SCRAP_TEST_SHOTS+'/prediction-B-mobile.png',fullPage:true});
+  }
   await a.locator('#save-wallet summary').click();
   await a.fill('#quick-name','live_'+Date.now().toString().slice(-9));
   await a.fill('#quick-password','password-test-123');
@@ -43,6 +99,11 @@ try{
   await h.close();
   await a.getByText('DIRETTA · CPU',{exact:true}).waitFor();
   await a.locator('#forecast').waitFor();
+  await a.waitForFunction(()=>document.querySelector('#locked-prediction').hidden && document.querySelector('#arena-choice').hidden);
+  assert.equal(await a.locator('#stats .predicted-robot').count(),0);
+  await b.getByText('DIRETTA · CPU',{exact:true}).waitFor();
+  await b.waitForFunction(()=>document.querySelector('#locked-prediction').hidden && document.querySelector('#arena-choice').hidden);
+  assert.equal(await b.locator('#stats .predicted-robot').count(),0);
   // Either the original contest finished normally before preemption or it
   // was refunded; the result and balance remain visible in both cases.
   assert.match(await a.innerText('#last-prediction'),/Ultima previsione/);
@@ -53,5 +114,5 @@ try{
     await b.screenshot({path:process.env.SCRAP_TEST_SHOTS+'/live-mobile.png',fullPage:true});
   }
   assert.deepEqual(errors,[]);
-  console.log('Live CPU, guest Token, quote locked, promotion, priority, desktop and iPhone OK');
+  console.log('Live CPU, private A/B badges, fixed/live quotas, protected reserve, promotion, priority, desktop and iPhone OK');
 }finally{await browser.close();}
