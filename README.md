@@ -1,4 +1,4 @@
-# Scraporithm · v0.5.1
+# Scraporithm · v0.6.0
 
 **Write code. Build bots. Watch them fight.**
 
@@ -15,6 +15,10 @@ The home page opens the live arena. When a public human match is not running and
 Every guest receives 100 free virtual **Tokens**, managed server-side. Predict A or B from public integrity/energy/state and the displayed dynamic multiplier: 1–25 Tokens, one prediction per match, fixed odds at acceptance, no predictions by participants or near the end. Your predicted robot is marked with a private checkmark in the arena, the robot card and the prediction button. The locked multiplier remains separate from the live multiplier. The final Token is protected: the maximum stake is your balance (up to 25), but the debit cannot reduce it below one. A draw, interruption or server restart refunds only the actual debit; a win pays the locked gross amount less any protected part, with at least one Token profit for a protected single-Token win. Purchases also leave one Token. Tokens have no real-world value: they cannot be bought, redeemed, transferred or converted to money or cryptocurrency. Registration only asks for username/password and atomically transfers the guest balance, unlocked components and pending predictions to the new account. Logging into an existing account never adds a guest balance.
 
 The standard component and workshop are free forever. Optional alternative components retain their existing same-physics trade-offs and maximum two equipped; cosmetic patterns are visual only and preserve the A/B markings. Qualified human online play earns 3 Tokens for a win or 1 for another outcome, with a once-per-opponent daily limit and 10 Tokens total per UTC day. A genuinely active free training at a balance of one can restore 5 Tokens once per UTC day, within that cap. These provisional economy values may be adjusted after playtesting.
+
+### Close-range combat
+
+The robots now have a larger, more readable illustration with a visible front arm. A registered player's nickname appears next to Robot A/B; guests are identified as Ospite, while automatic opponents retain their A/B identifiers. The server controls all damage. Ranged weapons take longer to recharge; a Python program can call `robot.colpisci()` to strike at very close range, with less damage than a shot. An actual collision causes low contact damage and cannot be farmed every tick while the robots remain touching. The starter bot retreats when energy is low. Read the [Python API](docs/api-python.md) for action limits and available sensors.
 
 ### Workshop and training
 
@@ -59,7 +63,7 @@ npm --prefix client run build
 
 The development database is created at `data/scraporithm.sqlite3`. For a quick test, set `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` on the backend process. The default match limit is 150 seconds after the starting countdown. If the time expires without a knockout, the match is a draw, regardless of remaining integrity. The server also enforces a real-time deadline if simulation falls behind; the arena displays the remaining time and the result reason.
 
-For browser tests, use a dedicated local instance with `SCRAP_DURATION=7`, the default countdown and Chromium installed. With the frontend and backend running, execute `node client/tests/battle.mjs`, `node client/tests/training.mjs` and `node client/tests/live.mjs`. Set `CHROMIUM` to the executable path and `SCRAP_TEST_URL` to the test instance address if needed. The second test uses an iPhone 13 profile, viewport and touch input.
+For browser tests, use a dedicated local instance with `SCRAP_DURATION=7`, the default countdown and Chromium installed. With the frontend and backend running, execute `node client/tests/battle.mjs`, `node client/tests/training.mjs`, `node client/tests/live.mjs` and `node client/tests/identity.mjs`. Set `CHROMIUM` to the executable path and `SCRAP_TEST_URL` to the test instance address if needed. The second test uses an iPhone 13 profile, viewport and touch input.
 
 ### Docker and VPS
 
@@ -91,6 +95,10 @@ La home apre l’arena in diretta. Se non c’è una partita umana pubblica e al
 Ogni ospite riceve 100 **Token** virtuali gratuiti, gestiti dal server. Pronostica A o B osservando integrità, energia e stato pubblico: da 1 a 25 Token, un pronostico per incontro, quota fissata alla conferma; esclusi i partecipanti e le fasi finali. Il robot scelto è evidenziato privatamente con una spunta nell’arena, nella scheda e sul pulsante del pronostico; la quota fissata resta distinta da quella attuale. L’ultimo Token è protetto: la puntata massima è il saldo (fino a 25), ma l’addebito non può farlo scendere sotto uno. Patta, interruzione e riavvio rimborsano soltanto i Token realmente scalati; una vittoria accredita il lordo alla quota fissata meno la parte protetta, con almeno un Token di guadagno quando si vince puntando il solo Token protetto. Anche gli acquisti lasciano un Token. I Token non hanno valore reale: non si comprano, non si riscattano, non si trasferiscono e non si convertono in denaro o criptovalute. Registrarsi richiede solo nome utente e password e trasferisce atomicamente saldo ospite, componenti e pronostici pendenti al nuovo profilo. Accedere a un profilo esistente non accredita il saldo ospite.
 
 Arma standard e Officina restano sempre gratuite. I componenti alternativi conservano i compromessi della fisica esistente e al massimo due sono equipaggiabili; le livree sono solo estetiche e mantengono le marcature A/B. Una partita online umana qualificata assegna 3 Token al vincitore o 1 agli altri, una volta per avversario al giorno e fino a 10 Token totali per giorno UTC. A saldo di un Token, un allenamento gratuito realmente attivo può restituire 5 Token una volta per giorno UTC, entro lo stesso tetto. I parametri dell’economia sono provvisori e potranno essere riequilibrati dopo le prove.
+
+### Combattimento ravvicinato
+
+I robot sono più grandi e leggibili, con un braccio anteriore visibile. Accanto a Robot A/B è mostrato il nome del profilo registrato, oppure Ospite se il giocatore è anonimo; gli avversari automatici mantengono gli identificativi A/B. Il server determina tutti i danni. Le armi a distanza si ricaricano più lentamente; il programma Python può chiamare `robot.colpisci()` per colpire a distanza ravvicinatissima, con un danno inferiore a quello di uno sparo. Un urto effettivo causa un piccolo danno e non viene contato a ogni tick mentre i robot sono a contatto. L'algoritmo iniziale si ritira quando ha poca energia. Limiti delle azioni e sensori disponibili sono descritti nelle [API Python](docs/api-python.md).
 
 ### Officina e allenamento
 
@@ -135,7 +143,7 @@ npm --prefix client run build
 
 Il database di sviluppo viene creato in `data/scraporithm.sqlite3`. Per una prova rapida, imposta `SCRAP_DURATION=8 SCRAP_COUNTDOWN=1` sul processo backend. Il limite predefinito è 150 secondi dal termine del countdown. Se il tempo scade senza KO, la partita è patta indipendentemente dall’integrità residua. Il server impone anche un limite in tempo reale se la simulazione rallenta; nell’arena sono visibili il tempo rimasto e il motivo del risultato.
 
-Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs`, `node client/tests/training.mjs` e `node client/tests/live.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
+Per il test browser usa un’istanza locale dedicata con `SCRAP_DURATION=7`, il countdown predefinito e Chromium installato. Con frontend e backend avviati esegui `node client/tests/battle.mjs`, `node client/tests/training.mjs`, `node client/tests/live.mjs` e `node client/tests/identity.mjs`. Puoi impostare `CHROMIUM` per il percorso dell’eseguibile e `SCRAP_TEST_URL` per l’indirizzo dell’istanza di test. Il secondo test usa profilo, viewport e input touch di iPhone 13.
 
 ### Docker e VPS
 

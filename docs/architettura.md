@@ -1,7 +1,7 @@
 # Architettura e regole
 
 - `engine` gestisce collisioni, fisica, visibilità, proiettili ed esito. Seed e arene simmetriche sono riproducibili. Il transito può avvenire lungo il pavimento superando i ripari con un salto. A parità di intenzioni l’avanzamento è deterministico.
-- `server` gestisce una battaglia attiva e una coda FIFO condivisa tra allenamento e multiplayer. Il programma e le armi vengono fissati all’ingresso in coda. La disconnessione dello spettatore o di un giocatore non interrompe la simulazione. La lobby permette di rientrare.
+- `server` gestisce una battaglia attiva e una coda FIFO condivisa tra allenamento e multiplayer. Il programma e le armi vengono fissati all’ingresso in coda. Le partite umane hanno priorità; gli allenamenti sono privati e l’esibizione automatica si interrompe quando non resta nessuno a guardare o deve iniziare una partita umana. Nei match umani la disconnessione non interrompe la simulazione. La lobby permette di rientrare.
 - `client` usa Vite, CodeMirror e Phaser. Il server manda frame autorevoli via WebSocket. Il client interpola le posizioni e mostra le viste dei sensori dai raggi e bersagli presenti nel frame.
 - SQLite registra una traccia condivisa compressa per partita e conserva fino a dieci riferimenti per profilo. I messaggi privati risiedono separatamente. La riproduzione usa frame registrati, insieme a seed, layout, versione del motore, equipaggiamento e stato iniziale. Gli script possono usare valori non deterministici, come l’ora o numeri casuali. Questi non influiscono sulla riproducibilità dei frame salvati.
 
@@ -17,13 +17,15 @@ Profili facoltativi con Argon2id e cookie di sessione HttpOnly, SameSite Strict 
 
 | Arma | Danni | Energia | Ricarica |
 | --- | ---: | ---: | ---: |
-| Standard | 12 | 9 | 15 tick |
-| Rapida | 5 | 5 | 7 tick |
-| Pesante | 25 | 23 | 33 tick |
+| Standard | 12 | 9 | 30 tick (1 s) |
+| Rapida | 5 | 5 | 18 tick (0,6 s) |
+| Pesante | 25 | 23 | 54 tick (1,8 s) |
+| Braccio | 4 | 3 | 15 tick (0,5 s), separata |
+| Urto | 2 per robot | 0 | Una volta per contatto |
 
-Due robot partono con 100 integrità e 100 energia. Recuperano 0,18 energia per tick, più 0,6 vicino alla stazione. Lo scudo riduce il danno a un terzo, arrotondato per difetto, con minimo 1 e blocca il fuoco del robot protetto. L’eliminazione conclude la partita. Alla scadenza vince chi conserva più integrità, con pareggio a parità.
+Due robot partono con 100 integrità e 100 energia. Recuperano 0,18 energia per tick, più 0,6 vicino alla stazione. Lo scudo riduce il danno a un terzo, arrotondato per difetto, con minimo 1 e blocca il fuoco del robot protetto. L’eliminazione conclude la partita; alla scadenza del tempo massimo (150 secondi per impostazione predefinita) è patta, anche con integrità diversa. Il braccio colpisce soltanto frontalmente, entro 32 pixel fra i centri, con differenza verticale non superiore a 12 pixel e senza ostacoli; gli urti effettivi infliggono danno a entrambi e non si ripetono finché non si separano. L’algoritmo iniziale si ritira quando scende a 22 energia e riprende la normale strategia a 45.
 
-Gli ospiti usano la standard. I profili possono scambiare tre punti per la rapida e sei per la pesante. Un incontro online tra profili assegna tre punti al vincitore e uno agli altri partecipanti, al massimo una ricompensa per coppia di profili al giorno. Allenamento e incontri con ospiti non assegnano punti. Tutti usano lo stesso telaio, con un massimo di due armi distinte e cooldown condiviso.
+L’arma standard e il braccio sono sempre disponibili. I giocatori, inclusi gli ospiti, possono sbloccare altri componenti usando Token virtuali gratuiti (20 per la rapida, 35 per la pesante); il sistema protegge l’ultimo Token. Partite online qualificate e allenamenti attivi con saldo minimo possono attribuire ricompense entro i limiti giornalieri descritti nel README. Tutti usano lo stesso telaio, con un massimo di due armi distinte e cooldown delle armi a distanza condiviso. La grafica più ampia non modifica il raggio fisico del telaio (12 px); i nomi pubblici dei giocatori sono solo i nomi profilo o la dicitura Ospite, mai gli identificativi privati.
 
 ## Aggiornamento 0.2
 

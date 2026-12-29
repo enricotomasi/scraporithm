@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#191817">
+  <meta name="description" content="Scraporithm: programma un robot in Python, metti alla prova il tuo algoritmo nell’arena e osserva le battaglie in diretta.">
+  <link rel="canonical" href="https://scraporithm.enricotomasi.it/">
   <title>Scraporithm</title>
 </head>
 <body>
@@ -42,6 +44,7 @@
               <dt>robot.casuale</dt><dd>Valore fra 0 incluso e 1 escluso, riproducibile con seed e tick.</dd>
               <dt>robot.salta() · robot.scudo()</dt><dd>Consumano energia. Lo scudo assorbe parte dei danni.</dd>
               <dt>robot.mira(nemico) · robot.spara()</dt><dd>Puoi anche mirare con <code>mira(x, y)</code>.</dd>
+              <dt>robot.colpisci()</dt><dd>Colpo con il braccio: nemico davanti, molto vicino (entro 32 px), senza ostacoli. 3 energia, 4 danni prima degli scudi, ogni 15 tick. <code>robot.scan().a_portata</code> indica se puoi raggiungere il bersaglio. <code>robot.melee_cooldown</code> indica i tick rimanenti. Un urto causa danni minori.</dd>
               <dt>robot.seleziona_arma(slot)</dt><dd>Slot 0 o 1. Il cooldown è condiviso.</dd>
               <dt>robot.memoria</dt><dd>Dizionario JSON privato tra le chiamate a <code>turno(robot)</code>, fino a 1024 byte.</dd>
             </dl>
@@ -65,7 +68,7 @@
           <article class="pov sensor robot-1"><h2>Vista robot B ◆</h2><canvas id="sensor-b" width="480" height="220"></canvas></article>
         </aside>
       </div>
-      <p class="arena-legend">Casse con X e piattaforme: ostacoli solidi. Strutture scure sullo sfondo: decorazioni.</p>
+      <p class="arena-legend">Casse con X e piattaforme: ostacoli solidi. Il braccio colpisce a distanza ravvicinata; gli urti causano piccoli danni. Strutture scure: decorazioni.</p>
       <div class="stats-grid" id="stats"></div>
       <article id="forecast" class="panel forecast" hidden>
         <div class="forecast-head"><div><h2>Pronostico · Token</h2><p>Solo gioco: Token gratuiti, non trasferibili, senza valore reale.</p></div><strong id="wallet">100 Token</strong></div>

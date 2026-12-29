@@ -55,7 +55,9 @@ def test_depot_stall(worker, program):
     if program == PREVIOUS:
         assert [set(xs) for xs in positions] == [{320}, {640}]
         assert jumps == [5, 5]
-        assert max(energy) < 3
+        # Slower projectile cooldowns reduce the legacy script's energy drain,
+        # but its actual regression (stalled positions and repeated jumps) remains.
+        assert max(energy) < 60
     else:
         assert max(positions[0]) > 380 and min(positions[1]) < 580
         assert max(jumps) < 3
@@ -70,7 +72,15 @@ def test_example_conserves_energy_and_changes_direction(worker):
     result = decide(worker, SIMPLE, state, {"x": state["x"], "verso": 1})
     assert result["actions"] == {"move": "sinistra"}
     state["scan"].update(visibile=True, x=255, y=394)
-    assert decide(worker, SIMPLE, state)["actions"]["fire"]
+    retreat = decide(worker, SIMPLE, state)
+    assert retreat["actions"] == {"move": "sinistra"}
+    assert retreat["memory"]["fuga"] == -1
+    state["scan"]["visibile"] = False
+    state["energia"] = 30
+    assert decide(worker, SIMPLE, state, retreat["memory"])["actions"]["move"] == "sinistra"
+    state["energia"] = 50
+    state["scan"]["visibile"] = True
+    assert decide(worker, SIMPLE, state, retreat["memory"])["actions"]["fire"]
 
 
 def test_perception_is_symmetric_repeatable_and_occluded():
@@ -154,3 +164,20 @@ def test_example_prefers_clearable_obstacle_before_reversing(worker):
     assert result["actions"] == {"move": "destra", "jump": True}
     result = decide(worker, SIMPLE, state, {"x": state["x"], "verso": 1, "tentativi": 2})
     assert result["actions"] == {"move": "sinistra"}
+
+
+@pytest.mark.parametrize("program", [SIMPLE, *BOTS.values()])
+@pytest.mark.parametrize("side", [0, 1])
+def test_builtin_bots_arm_and_low_energy_retreat(worker, program, side):
+    game = Game(1, STANDARD)
+    game.map["blocks"] = [[0, 406, 960, 34]]
+    game.map["chargers"] = []
+    game.bots[0].x, game.bots[1].x = 300, 330
+    state = game.observe(side)
+    assert state["scan"]["a_portata"]
+    result = decide(worker, program, state)
+    assert result["actions"].get("melee") is True
+    state["energia"] = 20
+    result = decide(worker, program, state)
+    assert result["actions"]["move"] == ("sinistra" if side == 0 else "destra")
+    assert not result["actions"].get("melee") and not result["actions"].get("fire")

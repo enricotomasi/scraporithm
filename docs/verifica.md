@@ -1,4 +1,11 @@
-# Verifica Scraporithm 0.5.1
+# Verifica Scraporithm 0.6.0
+
+- Cadenza minima delle armi a distanza: standard 30 tick (1 s), rapida 18 (0,6 s), pesante 54 (1,8 s). Il braccio frontale causa 4 danni e costa 3 energia, con ricarica separata di 15 tick; l’urto reale causa 2 danni per robot, una sola volta finché non si separano. Verificati simmetria, ostacoli, distanza, dislivello, scudi, doppio KO, collisione, salto e assenza di danni continui da contatto.
+- Esempio iniziale e avversari adattivi: ritirata con energia <=22 e ripresa a >=45, scelta del braccio quando il nemico è raggiungibile. Sei simulazioni tra programmi degli avversari automatici: KO in 11–45 secondi, combattimento ravvicinato o urti in cinque incontri.
+- Le illustrazioni passano da circa 25 a 42 pixel di altezza, senza alterare la geometria del motore. Braccio, impatto e colpi sono visualizzati tramite eventi autorevoli del server. A/B e simboli restano leggibili senza distinguere i colori. Nickname pubblico per l'utente registrato, Ospite per il giocatore anonimo; nessun nome fittizio o identificativo privato sui bot automatici. Metadati preservati nei replay nuovi, compatibilità dei replay precedenti.
+- Suite completa finale: **78 test Python superati**, inclusi il runner WASI reale, la privacy, l’economia, la compatibilità e i nuovi casi di combattimento. Build TypeScript/Vite completata. Chromium desktop e iPhone 13 emulato: allenamento, multiplayer, spettatore, debugger, ripristino esempio, pronostici, promozione ospite, nomi pubblici e replay superati. Verificate visivamente schermate desktop/mobile. Safari su iPhone fisico non verificato.
+
+## Verifica precedente · v0.5.1
 
 - Il pronostico personale identifica il robot A o B con testo esplicito, spunta e contorno, nella visuale arena, nella scheda e sul pulsante scelto. La quota fissata è separata dalla quota attuale; le marcature si azzerano al cambio partita e non sono condivise con altri spettatori.
 - Il saldo non scende sotto un Token. Il server registra puntata e addebito effettivo separatamente, rimborsa soltanto l’addebito e non paga due volte la parte protetta. Se il solo Token protetto viene puntato e il pronostico è corretto, il guadagno minimo è un Token. Gli acquisti conservano la riserva; la ricompensa dell’allenamento gratuito può scattare al saldo minimo.

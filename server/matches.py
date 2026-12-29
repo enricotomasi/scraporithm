@@ -24,6 +24,7 @@ class Player:
     label: str = ""
     skin: str = "standard"
     actor: str = ""
+    human_name: str | None = None
 
 
 @dataclass
@@ -51,6 +52,10 @@ class Match:
     @property
     def labels(self):
         return [p.label or "Robot "+"AB"[i] for i,p in enumerate(self.players)]
+
+    @property
+    def human_names(self):
+        return [p.human_name for p in self.players]
 
     tracing: list[bool] = field(init=False)
     turns: list[dict] = field(default_factory=lambda: [{}, {}])
@@ -339,7 +344,7 @@ class Coordinator:
             await asyncio.sleep(max(0, min(deadline, ends_at) - loop.time()))
         match.accepting=False
         replay = {"id": match.id, "engine": VERSION, "hz": HZ, "seed": match.seed,
-                  "arena": game.map, "frames": frames}
+                  "arena": game.map, "frames": frames, "human_names": match.human_names}
         if any(player.profile for player in match.players):
             await asyncio.to_thread(retain, match.id, match.players, replay, match.turns)
         if match.mode!="esibizione" and game.tick>=150:

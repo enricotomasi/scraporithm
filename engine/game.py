@@ -6,17 +6,30 @@ import random
 WIDTH, HEIGHT = 960, 440
 FLOOR = 406
 HZ = 30
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 DEFAULT_DURATION = 150
 SIGHT = 420
 RADIUS = 12
 
 # Damage, energy, cooldown in simulation ticks, projectile speed.
 WEAPONS = {
-    "standard": (12, 9, 15, 15),
-    "rapida": (5, 5, 7, 17),
-    "pesante": (25, 23, 33, 12),
+    "standard": (12, 9, 30, 15),
+    "rapida": (5, 5, 18, 17),
+    "pesante": (25, 23, 54, 12),
 }
+
+
+# Unarmed close combat is intentionally weaker than even the lightest gun.
+MELEE_DAMAGE, MELEE_COST, MELEE_COOLDOWN, MELEE_REACH = 4, 3, 15, 32
+CONTACT_DAMAGE = 2
+CONTACT_RELEASE = 2 * RADIUS + 4
+
+
+def arm_reaches(bot, enemy, blocks):
+    dx, dy = enemy.x - bot.x, enemy.y - bot.y
+    return (dx * bot.facing > 0 and abs(dy) <= RADIUS
+            and math.hypot(dx, dy) <= MELEE_REACH
+            and not any(ray(bot.x, bot.y, enemy.x, enemy.y, block) for block in blocks))
 
 
 THEMES = ("fabbrica", "deposito", "laboratorio", "centrale")
@@ -95,6 +108,8 @@ class Bot:
     energy: float = 100
     shield: int = 0
     cooldown: int = 0
+    melee_cooldown: int = 0
+    melee_pending: bool = False
     slot: int = 0
     move: int = 0
     vy: float = 0
@@ -191,6 +206,8 @@ class Game:
         self.winner = None
         self.finish_reason = None
         self.bullets = []
+        self.combat = []
+        self.in_contact = False
         self.sensors = [self.observe(i) for i in range(2)]
 
     def observe(self, i):
@@ -215,6 +232,7 @@ class Game:
 
         front_x, _, solid = hits[len(hits) // 2]
         scan = {"visibile": visible(enemy.x, enemy.y),
+                "a_portata": arm_reaches(bot, enemy, blocks),
                 "ostacoli": [hit[:2] for hit in hits if hit[2]], "raggi": hits,
                 "distanza_ostacolo": abs(front_x - bot.x) if solid else None,
                 "ricariche": [pad for pad in self.map["chargers"] if visible(*pad)]}
@@ -224,7 +242,8 @@ class Game:
                 "integrita": bot.hp, "scudo_attivo": bot.shield, "arma": bot.weapons[bot.slot],
                 "a_terra": bot.grounded, "direzione": bot.facing,
                 "casuale": random.Random((self.seed << 32) + self.tick).random(),
-                "in_ricarica": self.charging(bot), "cooldown": bot.cooldown, "scan": scan}
+                "in_ricarica": self.charging(bot), "cooldown": bot.cooldown,
+                "melee_cooldown": bot.melee_cooldown, "scan": scan}
 
     def charging(self, bot):
         return any(math.hypot(bot.x - x, bot.y - y) < 27 for x, y in self.map["chargers"])
@@ -258,8 +277,14 @@ class Game:
             dx, dy = aim[0] - bot.x, aim[1] - bot.y
             if dx:
                 bot.facing = 1 if dx > 0 else -1
+        # A turn can request one kind of attack. Resolve melee after both
+        # intentions (including shields) have been applied, without A/B bias.
+        bot.melee_pending = (actions.get("melee") is True and not bot.shield
+                             and bot.melee_cooldown == 0 and bot.energy >= MELEE_COST and bot.hp > 0)
+        if actions.get("melee") is True:
+            return
         damage, cost, cooldown, speed = WEAPONS[bot.weapons[bot.slot]]
-        if actions.get("fire") is True and bot.cooldown == 0 and not bot.shield and bot.energy >= cost:
+        if actions.get("fire") is True and bot.hp > 0 and bot.cooldown == 0 and not bot.shield and bot.energy >= cost:
             length = math.hypot(dx, dy)
             if length:
                 bot.energy -= cost
@@ -268,14 +293,105 @@ class Game:
                 bot.moves.append(bot.action)
                 self.bullets.append([bot.x, bot.y, dx / length * speed, dy / length * speed, i, damage])
 
+    @staticmethod
+    def damage(bot, amount):
+        previous = bot.hp
+        bot.hp = max(0, bot.hp - (max(1, amount // 3) if bot.shield else amount))
+        return previous - bot.hp
+
+    def close_hit(self, attacker, target, amount, kind):
+        bot, enemy = self.bots[attacker], self.bots[target]
+        actual = self.damage(enemy, amount)
+        bot.action = kind
+        if kind not in bot.moves:
+            bot.moves.append(kind)
+        if actual:
+            self.combat.append({"kind": kind, "bot": attacker, "target": target, "damage": actual})
+
+    def resolve_melee(self):
+        # Check both attacks against the same physical state; simultaneous
+        # knockout is possible. Invalid/out-of-range attempts do not spend energy.
+        ready = [bot.melee_pending and bot.hp > 0 and bot.energy >= MELEE_COST
+                 and not bot.shield and arm_reaches(bot, self.bots[1 - i], self.map["blocks"])
+                 for i, bot in enumerate(self.bots)]
+        for i, bot in enumerate(self.bots):
+            bot.melee_pending = False
+            if ready[i]:
+                bot.energy -= MELEE_COST
+                bot.melee_cooldown = MELEE_COOLDOWN
+                self.close_hit(i, 1 - i, MELEE_DAMAGE, "colpo")
+
+    def resolve_contact(self, previous, blocks):
+        a, b = self.bots
+        dx, dy = b.x - a.x, b.y - a.y
+        width = 2 * RADIUS
+        if abs(dx) >= CONTACT_RELEASE or abs(dy) >= CONTACT_RELEASE:
+            self.in_contact = False
+        if abs(dx) > width or abs(dy) > width:
+            return
+        old_dx, old_dy = previous[1][0] - previous[0][0], previous[1][1] - previous[0][1]
+        was_separate = abs(old_dx) >= width or abs(old_dy) >= width
+        approaching = abs(dx) < abs(old_dx) or abs(dy) < abs(old_dy)
+        if not self.in_contact:
+            if (was_separate and approaching and a.hp > 0 and b.hp > 0
+                    and not any(ray(a.x, a.y, b.x, b.y, block) for block in blocks)):
+                # Both moving bodies participate in the impact; remaining
+                # pressed together never becomes free continuous damage.
+                self.close_hit(0, 1, CONTACT_DAMAGE, "urto")
+                self.close_hit(1, 0, CONTACT_DAMAGE, "urto")
+            self.in_contact = True
+        if abs(dx) >= width or abs(dy) >= width:
+            return
+
+        # Resolve penetration along the entry axis (or the shortest axis in
+        # an already overlapping state), not by swapping positions through
+        # one another. Keep the existing arena geometry authoritative.
+        axis = (0 if abs(old_dx) >= width else 1 if abs(old_dy) >= width
+                else 0 if abs(dx) >= abs(dy) else 1)
+        delta = (dx, dy)[axis]
+        old_delta = (old_dx, old_dy)[axis]
+        sign = 1 if (old_delta or delta) >= 0 else -1
+        penetration = width - sign * delta
+        pos = [(a.x, a.y), (b.x, b.y)]
+
+        def free(point):
+            x, y = point
+            return (RADIUS <= x <= WIDTH - RADIUS and RADIUS <= y <= HEIGHT - RADIUS
+                    and not any(intersects(x, y, block) for block in blocks))
+
+        for share in (0.5, 0, 1):
+            pa, pb = [list(point) for point in pos]
+            pa[axis] -= sign * penetration * share
+            pb[axis] += sign * penetration * (1 - share)
+            if free(pa) and free(pb):
+                a.x, a.y = pa
+                b.x, b.y = pb
+                if axis == 1:
+                    upper, lower = (a, b) if sign > 0 else (b, a)
+                    if upper.vy >= 0:
+                        upper.grounded = True
+                    upper.vy = 0
+                    lower.vy = max(0, lower.vy)
+                return
+        # A narrow corner can block both displacement options. Undo the
+        # conflicting motion; the previously valid positions are safe.
+        a.x, a.y = previous[0]
+        b.x, b.y = previous[1]
+        if axis == 1:
+            a.vy = b.vy = 0
+
     def step(self):
         blocks = self.map["blocks"]
+        self.resolve_melee()
+        previous = [(bot.x, bot.y) for bot in self.bots]
         for bot in self.bots:
             move_body(bot, blocks)
             bonus = 0.6 if self.charging(bot) else 0
             bot.energy = min(100, bot.energy + 0.18 + bonus)
             bot.cooldown = max(0, bot.cooldown - 1)
+            bot.melee_cooldown = max(0, bot.melee_cooldown - 1)
             bot.shield = max(0, bot.shield - 1)
+        self.resolve_contact(previous, blocks)
         remaining = []
         for x, y, dx, dy, owner, damage in self.bullets:
             nx, ny = x + dx, y + dy
@@ -285,7 +401,7 @@ class Game:
                 continue
             enemy = self.bots[1 - owner]
             if ray(x, y, nx, ny, [enemy.x - RADIUS, enemy.y - RADIUS, 24, 24]):
-                enemy.hp = max(0, enemy.hp - (max(1, damage // 3) if enemy.shield else damage))
+                self.damage(enemy, damage)
             else:
                 remaining.append([nx, ny, dx, dy, owner, damage])
         self.bullets = remaining
@@ -309,8 +425,10 @@ class Game:
             bots.append({"x": round(bot.x, 2), "y": round(bot.y, 2),
                          "hp": bot.hp, "energy": round(bot.energy, 1), "shield": bot.shield,
                          "weapons": bot.weapons, "slot": bot.slot, "cooldown": bot.cooldown,
-                         "action": bot.action, "moves": bot.moves, "facing": bot.facing, "skin": bot.skin})
+                         "melee_cooldown": bot.melee_cooldown, "action": bot.action,
+                         "moves": list(bot.moves), "facing": bot.facing, "skin": bot.skin})
+        combat, self.combat = self.combat, []
         return {"tick": self.tick, "time": 0 if self.finish_reason == "tempo_scaduto" else max(0, round((self.end - self.tick) / HZ, 1)),
                 "bots": bots, "sensors": self.sensors,
                 "bullets": [[round(x, 1), round(y, 1), owner] for x, y, _, _, owner, _ in self.bullets],
-                "events": list(events), "winner": self.winner, "finish_reason": self.finish_reason}
+                "events": list(events), "combat": combat, "winner": self.winner, "finish_reason": self.finish_reason}

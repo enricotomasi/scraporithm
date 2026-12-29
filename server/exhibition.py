@@ -20,7 +20,9 @@ def esplora(robot, m, vista, soglia=48):
 def fuoco(robot, vista):
     if vista.visibile:
         robot.mira(vista)
-        if robot.cooldown==0 and robot.energia>=18:
+        if vista.a_portata and robot.melee_cooldown==0 and robot.energia>=3:
+            robot.colpisci()
+        elif robot.cooldown==0 and robot.energia>=18:
             robot.spara()
 '''
 def program(body):

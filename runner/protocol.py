@@ -50,7 +50,7 @@ def commands(actions):
     if type(actions) is not dict:
         raise ValueError
     for name, value in actions.items():
-        if name in ("fire", "jump", "shield") and type(value) is bool:
+        if name in ("fire", "jump", "shield", "melee") and type(value) is bool:
             continue
         if name == "move" and value in ("destra", "sinistra", "fermo"):
             continue
