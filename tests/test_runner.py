@@ -95,3 +95,11 @@ def test_invalid_debug_protocol():
             validate({"trace": trace, "actions": {}, "memory": {}}, "pass", True)
     with pytest.raises(ValueError):
         validate({"actions": {"fire": "yes"}, "memory": {}}, "pass", False)
+
+
+def test_melee_command_and_cooldown_through_wasi(runner):
+    actual = run(runner, "def turno(robot):\n    if robot.melee_cooldown == 0: robot.colpisci()")
+    assert actual["actions"] == {"melee": True}
+    from runner.protocol import validate
+    with pytest.raises(ValueError):
+        validate({"actions": {"melee": "yes"}, "memory": {}}, "pass", False)

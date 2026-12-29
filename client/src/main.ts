@@ -9,12 +9,12 @@ import './style.css';
 
 type Profile = { name: string | null; points: number; tokens: number; weapons: string[]; cosmetics: string[]; example?: string; runner?: boolean };
 type Version = { id: string; name: string; code: string };
-type Replay = { sources?: Sources; seed: number; arena: Arena; frames: Frame[]; hz: number };
+type Replay = { sources?: Sources; seed: number; arena: Arena; frames: Frame[]; hz: number; human_names?: (string|null)[] };
 type Lobby = { queued: boolean; current: string | null; matches: { id: string; phase: string }[] };
 type Page = 'workshop' | 'lobby' | 'profile' | 'battle';
 type Bet = {pick:'A'|'B';stake:number;paid?:number;odds:number;status:'pending'|'won'|'lost'|'refunded';payout:number};
 type WalletReply={tokens:number;prediction:Bet|null};
-type Packet={match:string|null;mode?:string;labels?:string[];participant?:boolean;arena?:Arena;frame?:Frame;seed?:number;sources?:Sources;tracing?:Switches;idle?:string};
+type Packet={match:string|null;mode?:string;labels?:string[];human_names?:(string|null)[];participant?:boolean;arena?:Arena;frame?:Frame;seed?:number;sources?:Sources;tracing?:Switches;idle?:string};
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
@@ -23,7 +23,7 @@ const scene = new ArenaScene();
 scene.onChoicePosition=(x,y)=>{
   const marker=el('arena-choice');
   marker.style.setProperty('--choice-x',(100*x/960).toFixed(2)+'%');
-  marker.style.setProperty('--choice-y',(100*Math.max(38,y-36)/440).toFixed(2)+'%');
+  marker.style.setProperty('--choice-y',(100*Math.max(28,y-58)/440).toFixed(2)+'%');
 };
 const editor = new EditorView({
   doc: sessionStorage.getItem('scrap-draft') ?? '',
@@ -199,10 +199,25 @@ select('versions').onchange = () => {
   if (version) replaceCode(version.code);
 };
 
+function updateRobotLabels(names: (string|null)[] | undefined) {
+  scene.humanNames = [0,1].map(index => typeof names?.[index] === 'string' && names[index] ? names[index] : null);
+  labels = scene.humanNames.map((name,index) => 'Robot '+ 'AB'[index] + (name ? ' · '+name : ''));
+  const shapes = ['▲','◆'];
+  el('pov-overlay').querySelectorAll('h2').forEach((heading,index) => {
+    const title = 'Vista '+ 'AB'[index] + ' '+ shapes[index] + (scene.humanNames[index] ? ' · '+scene.humanNames[index] : '');
+    if(heading.textContent!==title) heading.textContent=title;
+  });
+  el('stats').classList.toggle('long-names',scene.humanNames.some(name=>!!name && name.length>12));
+  el('stats').querySelectorAll('h2').forEach((heading,index) => {
+    const text = shapes[index] + ' '+ labels[index];
+    if(heading.textContent!==text) heading.textContent=text;
+  });
+}
+
 function startView(mode: string, keepSocket=false) {
   if(!keepSocket){socket?.close();socket=undefined;liveMode=false;}
   participant=false;
-  labels=['Robot A','Robot B'];
+  updateRobotLabels(undefined);
   currentQuote=null;bet=null;predictionReady=false;finishingMatch=undefined;
   clearPredictionVisuals();
   el('forecast').hidden=true;
@@ -211,7 +226,7 @@ function startView(mode: string, keepSocket=false) {
   lastEventTick = -1;
   lastActions = [];
   setupPanels({}, {});
-  scene.frame = undefined;
+  scene.resetPresentation();
   scene.arena = undefined;
   paintSensor(el('sensor-a'), undefined, 0);
   paintSensor(el('sensor-b'), undefined, 1);
@@ -235,7 +250,7 @@ function statCard(index: number) {
   const card = document.createElement('article');
   card.className = 'panel stat robot-' + index;
   const h = document.createElement('h2');
-  h.textContent = ['A ▲','B ◆'][index]+' · '+labels[index];
+  h.textContent = ['▲','◆'][index]+' '+labels[index];
   const badge=document.createElement('span');
   badge.className='prediction-badge';
   badge.textContent='✓ IL TUO ROBOT';
@@ -290,7 +305,7 @@ function draw(frame: Frame, arena?: Arena, seed?: number) {
     if (clock.textContent !== time) clock.textContent = time;
   }
   if (!frame.bots) return;
-  scene.frame = frame;
+  scene.receiveFrame(frame);
   const stats = el('stats');
   if (!stats.children.length) stats.append(statCard(0), statCard(1));
   frame.bots.forEach((bot, index) => {
@@ -303,7 +318,8 @@ function draw(frame: Frame, arena?: Arena, seed?: number) {
     });
     const details = card.querySelector('p');
     if (details) details.textContent = 'Scudo ' + (bot.shield ? 'attivo' : 'spento') + ' · ' +
-      bot.weapons[bot.slot] + ' · Ricarica ' + (bot.cooldown / 30).toFixed(2) + ' s · ' + bot.action;
+      bot.weapons[bot.slot] + ' · Ricarica ' + (bot.cooldown / 30).toFixed(2) + ' s' +
+      (bot.melee_cooldown === undefined ? '' : ' · Braccio ' + (bot.melee_cooldown ? (bot.melee_cooldown / 30).toFixed(2) + ' s' : 'pronto')) + ' · ' + bot.action;
   });
   if (showPov) {
     paintSensor(el('sensor-a'), frame.sensors?.[0], 0);
@@ -312,9 +328,10 @@ function draw(frame: Frame, arena?: Arena, seed?: number) {
   if (frame.tick !== lastEventTick) {
     const log = el('events');
     const actions = frame.bots.flatMap((bot, index) => bot.action === lastActions[index] ? [] :
-      ['Robot ' + 'AB'[index] + ' · ' + bot.action]);
-    const messages = frame.events.map(event => 'Robot ' + 'AB'[event.bot] + ' · ' + event.message);
-    const entries = actions.concat(messages).map(text => '[' + (frame.tick / 30).toFixed(1) + ' s] ' + text);
+      [labels[index] + ' · ' + bot.action]);
+    const messages = frame.events.map(event => labels[event.bot] + ' · ' + event.message);
+    const combat = (frame.combat ?? []).map(hit => labels[hit.bot] + (hit.kind==='colpo' ? ' · Colpo ravvicinato' : ' · Urto') + ' → ' + labels[hit.target] + ' · −' + hit.damage + ' HP');
+    const entries = actions.concat(combat,messages).map(text => '[' + (frame.tick / 30).toFixed(1) + ' s] ' + text);
     if (entries.length) log.textContent = (log.textContent + entries.join('\n') + '\n').slice(-5000);
     lastActions = frame.bots.map(bot => bot.action);
     lastEventTick = frame.tick;
@@ -357,7 +374,7 @@ function renderForecast(){
     control.classList.toggle('predicted-choice',selected);
     control.setAttribute('aria-pressed',String(selected));
     control.querySelector<HTMLElement>('.choice-mark')!.hidden=!selected;
-    setText(control.querySelector<HTMLElement>('.choice-name')!,side+' '+(side==='A'?'▲':'◆')+' · '+labels[index]);
+    setText(control.querySelector<HTMLElement>('.choice-name')!,(side==='A'?'▲':'◆')+' '+labels[index]);
     const odds=q?.odds[side];
     setText(control.querySelector<HTMLElement>('.choice-live')!,odds?'Quota attuale '+oddsText(odds):'Quota attuale —');
     const card=el('stats').children[index] as HTMLElement|undefined;
@@ -417,7 +434,7 @@ async function placeBet(side:'A'|'B'){
 function applyPacket(packet:Packet){
   if(!packet.frame)return;
   participant=!!packet.participant;
-  labels=packet.labels??['Robot A','Robot B'];
+  updateRobotLabels(packet.human_names);
   currentQuote=packet.frame.quote??null;
   draw(packet.frame,packet.arena,packet.seed);
   renderForecast();
@@ -447,7 +464,7 @@ function watchLive(){
     }
     if(viewedMatch!==packet.match){
       if(viewedMatch)void refreshBet(viewedMatch,true);
-      startView(packet.mode==='esibizione'?'DIRETTA · CPU':'DIRETTA · ONLINE',true);
+      startView(packet.mode==='esibizione'?'DIRETTA · ESIBIZIONE':'DIRETTA · ONLINE',true);
       liveMode=true;viewedMatch=packet.match;
       if(packet.match)void refreshBet(packet.match);
     }
@@ -498,6 +515,7 @@ async function openReplay(key: string) {
   const data = await api<Replay>('/replay/' + key);
   startView('REPLAY');
   replay = data;
+  updateRobotLabels(data.human_names);
   setupPanels(data.sources ?? {}, {});
   el('step').hidden = !data.frames.some(frame => frame.turn !== undefined);
   el('replay-controls').hidden = false;
@@ -520,7 +538,7 @@ function animate(time: number) {
     if (next !== shownIndex) {
       for (let i = Math.max(0, shownIndex + 1); i <= next; i++) {
         drawTurn(frames[i]);
-        if (i === next || frames[i].events.length) draw(frames[i], replay.arena, replay.seed);
+        if (i === next || frames[i].events.length || frames[i].combat?.length) draw(frames[i], replay.arena, replay.seed);
       }
       shownIndex = next;
       input('seek').value = String(next);

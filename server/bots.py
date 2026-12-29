@@ -9,9 +9,48 @@ SIMPLE = """def turno(robot):
     memoria["x"] = robot.x
     muro = vista.distanza_ostacolo
 
+    # Con poca energia salvo la distanza e cerco di recuperare, senza
+    # continuare a consumare la riserva in raffiche o colpi ravvicinati.
+    if robot.energia >= 45:
+        memoria.pop("fuga", None)
+    if vista.visibile and robot.energia <= 22:
+        memoria["fuga"] = -1 if vista.x > robot.x else 1
+    if "fuga" in memoria:
+        verso = memoria["fuga"]
+        pericolo = vista.visibile and abs(vista.x - robot.x) < 70
+        if robot.in_ricarica and not pericolo:
+            robot.muovi("fermo")
+            return
+        salti = memoria.get("fuga_salti", 0) if bloccato else 0
+        if robot.a_terra and bloccato and robot.energia >= 8 and salti < 2:
+            robot.salta()
+            salti += 1
+        memoria["fuga_salti"] = salti
+        if bloccato and robot.a_terra and salti >= 2 and not pericolo:
+            robot.muovi("fermo")
+            return
+        robot.muovi("destra" if verso == 1 else "sinistra")
+        memoria["verso"] = verso
+        return
+
     if vista.visibile:
         verso = 1 if vista.x > robot.x else -1
         distanza = abs(vista.x - robot.x)
+        if vista.a_portata:
+            robot.muovi("fermo")
+            robot.mira(vista)
+            if robot.melee_cooldown == 0:
+                robot.colpisci()
+            elif robot.energia >= 18 and robot.cooldown == 0:
+                robot.spara()
+            else:
+                robot.muovi("sinistra" if verso == 1 else "destra")
+            return
+        # Quando sono carico posso tentare un colpo di braccio anziché sparare.
+        if distanza <= 60 and abs(vista.y - robot.y) <= 12 and robot.energia > 50:
+            robot.muovi("destra" if verso == 1 else "sinistra")
+            memoria["verso"] = verso
+            return
         # Brevi soste, non un duello immobile: poi mi riposiziono.
         if 80 <= distanza < 120 and memoria.get("sosta", 0) < 3:
             robot.muovi("fermo")

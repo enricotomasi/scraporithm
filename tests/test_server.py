@@ -91,10 +91,12 @@ def test_training_multiplayer_spectator_replay_and_privacy(live):
         training = a.post("/api/training", json=private).raise_for_status().json()["match"]
         with stream(a, live, training) as channel:
             packets = finish(channel)
+        assert all(packet["human_names"] == ["robot_a", None] for packet in packets)
         initial = next(packet["frame"]["bots"][0]["x"] for packet in packets if packet["arena"])
         assert packets[-1]["frame"]["bots"][0]["x"] != initial
         stored = a.get(f"/api/replay/{training}").raise_for_status().json()
         assert stored["seed"] == 42 and stored["frames"][-1]["winner"]
+        assert stored["human_names"] == ["robot_a", None]
         assert any(frame["events"] for frame in stored["frames"])
         assert b.get(f"/api/replay/{training}").status_code == 404
         assert a.post("/api/queue", json=private).raise_for_status().json()["match"] is None
@@ -108,7 +110,9 @@ def test_training_multiplayer_spectator_replay_and_privacy(live):
         with stream(spectator, live, online) as channel:
             public = finish(channel)
         assert all(not packet["frame"]["events"] for packet in public)
+        assert all(packet["human_names"] == ["robot_a", "robot_b"] for packet in public)
         assert a.get(f"/api/replay/{online}").json()["frames"][-1]["winner"] == public[-1]["frame"]["winner"]
+        assert a.get(f"/api/replay/{online}").json()["human_names"] == ["robot_a", "robot_b"]
         assert all(not frame["events"] for frame in b.get(f"/api/replay/{online}").json()["frames"])
         assert len(a.get("/api/history").json()) == 2
         a.post("/api/logout").raise_for_status()

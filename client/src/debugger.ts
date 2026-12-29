@@ -14,7 +14,7 @@ export interface Turn {
   debug?: Record<number, Decision>;
 }
 const labels: Record<string, string> = {
-  move: 'Movimento', jump: 'Salto', fire: 'Fuoco', slot: 'Slot', aim: 'Mira', shield: 'Scudo'
+  move: 'Movimento', jump: 'Salto', fire: 'Fuoco', slot: 'Slot', aim: 'Mira', shield: 'Scudo', melee: 'Colpo ravvicinato'
 };
 
 function summary(element: HTMLElement, label: string) {
@@ -105,7 +105,7 @@ class DebugPanel {
       Object.entries(values).map(([name, value]) => scope + '.' + name + ' = ' + JSON.stringify(value))
     ).join('\n') || '—';
     this.actions.textContent = Object.entries(decision?.actions ?? {}).map(([name, value]) =>
-      labels[name] + ' ' + JSON.stringify(value)).join(' · ') || '—';
+      (labels[name] ?? name) + ' ' + JSON.stringify(value)).join(' · ') || '—';
     this.error.textContent = decision?.error ?? (trace?.limited ? 'Limite di tracciamento raggiunto' : '');
   }
 

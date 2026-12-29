@@ -33,6 +33,7 @@ def test_cover_jump_and_collision():
     for _ in range(10):
         game.step()
     assert a.x <= 168 and b.hp == 100
+    b.x = 300  # Isolate the cover traversal; robot contacts are tested separately.
     game.apply(0, {"jump": True})
     for _ in range(35):
         game.step()
@@ -45,14 +46,14 @@ def test_shield_damage_energy_cooldown_and_selection():
     a.x, b.x = 90, 130
     game.apply(1, {"shield": True})
     game.apply(0, {"fire": True, "slot": 1})
-    assert a.cooldown == 33 and a.energy == 77
+    assert a.cooldown == 54 and a.energy == 77
     game.apply(0, {"fire": True, "slot": 0})
     assert len(game.bullets) == 1
     for _ in range(5):
         game.step()
     assert b.hp == 92
     assert b.shield > 0
-    assert a.cooldown == 28
+    assert a.cooldown == 49
     game.apply(0, {"slot": 88})
     assert a.slot == 0
     with pytest.raises(ValueError):
@@ -139,3 +140,134 @@ def test_depot_seed_background_is_not_a_solid_but_crates_are():
         game.step()
     assert b.hp == 100
     assert not game.bullets
+
+
+def clear_duel(distance=30):
+    g = Game(1, LOADOUT)
+    g.map["blocks"] = [[0, FLOOR, WIDTH, 34]]
+    g.map["chargers"] = []
+    a, b = g.bots
+    a.x, b.x = 300, 300 + distance
+    a.move = b.move = 0
+    return g
+
+
+def test_gun_intervals_and_lightest_gun_stronger_than_arm():
+    from engine.game import WEAPONS, MELEE_DAMAGE
+    assert {weapon: stats[2] for weapon, stats in WEAPONS.items()} == {
+        "standard": 30, "rapida": 18, "pesante": 54
+    }
+    assert all(stats[0] > MELEE_DAMAGE for stats in WEAPONS.values())
+    game = clear_duel(120)
+    game.apply(0, {"fire": True})
+    assert game.bots[0].cooldown == 30
+    for _ in range(29):
+        game.step()
+    game.apply(0, {"fire": True})
+    assert game.bots[0].cooldown == 1
+    game.step()
+    game.apply(0, {"fire": True})
+    assert game.bots[0].cooldown == 30
+
+
+@pytest.mark.parametrize("attacker", [0, 1])
+def test_arm_is_mirrored_close_facing_costed_and_cooldown(attacker):
+    from engine.game import MELEE_COST, MELEE_COOLDOWN, MELEE_DAMAGE
+    game = clear_duel()
+    a, b = game.bots[attacker], game.bots[1 - attacker]
+    assert game.observe(attacker)["scan"]["a_portata"]
+    game.apply(attacker, {"melee": True, "fire": True})
+    game.step()
+    assert a.energy == pytest.approx(100 - MELEE_COST + .18)
+    assert a.melee_cooldown == MELEE_COOLDOWN - 1
+    assert b.hp == 100 - MELEE_DAMAGE and not game.bullets
+    frame = game.frame()
+    assert frame["combat"] == [{"kind": "colpo", "bot": attacker, "target": 1-attacker, "damage": MELEE_DAMAGE}]
+    assert frame["bots"][attacker]["action"] == "colpo" and game.frame()["combat"] == []
+    game.apply(attacker, {"melee": True})
+    game.step()
+    assert b.hp == 100 - MELEE_DAMAGE
+    for _ in range(MELEE_COOLDOWN - 2):
+        game.step()
+    assert game.bots[attacker].melee_cooldown == 0
+    game.apply(attacker, {"melee": True})
+    game.step()
+    assert b.hp == 100 - 2 * MELEE_DAMAGE
+
+
+@pytest.mark.parametrize("case", ["far", "behind", "wall", "above", "low_energy", "shield", "dead"])
+def test_arm_only_hits_legal_targets(case):
+    game = clear_duel()
+    a, b = game.bots
+    if case == "far":
+        b.x += 8
+    elif case == "behind":
+        a.facing = -1
+    elif case == "wall":
+        game.map["blocks"].append([314, FLOOR-24, 2, 24])
+    elif case == "above":
+        b.y -= 16
+    elif case == "low_energy":
+        a.energy = 2
+    elif case == "shield":
+        a.shield = 4
+    elif case == "dead":
+        a.hp = 0
+    game.apply(0, {"melee": True})
+    game.step()
+    assert b.hp == 100
+    assert a.melee_cooldown == 0
+    assert not game.frame()["combat"]
+
+
+def test_arm_simultaneous_shield_and_double_ko():
+    game = clear_duel()
+    game.apply(0, {"melee": True})
+    game.apply(1, {"shield": True})
+    game.step()
+    assert game.bots[1].hp == 99  # Shield was applied before either arm hit.
+    game = clear_duel()
+    for i, bot in enumerate(game.bots):
+        bot.hp = 4
+        game.apply(i, {"melee": True})
+    game.step()
+    assert game.winner == "pareggio" and game.finish_reason == "doppio_ko"
+
+
+def test_impact_is_physical_mirrored_and_not_continuous():
+    from engine.game import RADIUS
+    game = clear_duel(32)
+    a, b = game.bots
+    game.apply(0, {"move": "destra"})
+    game.apply(1, {"move": "sinistra"})
+    game.step()
+    frame = game.frame()
+    assert [a.hp,b.hp] == [98,98]
+    assert {entry["kind"] for entry in frame["combat"]} == {"urto"}
+    assert len(frame["combat"]) == 2
+    for _ in range(20):
+        game.step()
+    assert b.x - a.x >= 2 * RADIUS - 1e-8
+    assert [a.hp,b.hp] == [98,98]
+    assert game.frame()["combat"] == []
+    game.apply(0, {"move": "sinistra"})
+    game.apply(1, {"move": "destra"})
+    for _ in range(3):
+        game.step()
+    game.apply(0, {"move": "destra"})
+    game.apply(1, {"move": "sinistra"})
+    for _ in range(3):
+        game.step()
+    assert [a.hp,b.hp] == [96,96]
+
+
+def test_static_contact_does_not_inflict_damage_and_jump_clears_opponent():
+    game = clear_duel(24)
+    a, b = game.bots
+    for _ in range(10):
+        game.step()
+    assert [a.hp,b.hp] == [100,100] and not game.frame()["combat"]
+    game.apply(0, {"move": "destra", "jump": True})
+    for _ in range(30):
+        game.step()
+    assert a.x > b.x and [a.hp,b.hp] == [100,100]

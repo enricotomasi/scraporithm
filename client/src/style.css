@@ -80,7 +80,8 @@ dd { margin: .25rem 0 .75rem; color: var(--muted); font-size: .84rem; line-heigh
 .robot-0 { border-top: 2px solid #ff765f; }
 .robot-1 { border-top: 2px solid #64c6fa; }
 progress { accent-color: var(--accent); }
-.stat p { margin: .5rem 0 0; font-size: .83rem; }
+.stat h2 { overflow-wrap: anywhere; }
+.stat p { margin: .5rem 0 0; font-size: .83rem; overflow-wrap: anywhere; }
 .sensor canvas { width: 100%; display: block; margin-top: .5rem; }
 #seek { flex: 1 1 9rem; min-width: 0; }
 .battle-console, #open-replay { margin-top: .7rem; }
@@ -130,6 +131,7 @@ progress { accent-color: var(--accent); }
   #battle .page-title h1 { font-size: 1.55rem; }
   #battle .page-title p, #back { font-size: .79rem; }
   #battle .stat { padding: .55rem; }
+  #stats.long-names .stat h2 { min-height: 3.6em; }
   #battle .stat label { display: grid; width: 100%; margin-top: .3rem; }
   #battle .stat label + label { margin-left: 0; }
 }
@@ -140,7 +142,7 @@ progress { accent-color: var(--accent); }
   align-items: flex-start; padding: 1%; pointer-events: none; }
 .pov.sensor { width: clamp(90px, 20%, 208px); padding: .3rem .4rem; border-radius: 4px;
   background: #10191ee8; box-shadow: 0 1px 5px #0007; }
-.pov h2 { font: 650 clamp(.62rem, 1.1vw, .8rem)/1.2 system-ui, sans-serif; color: #ede8dc; }
+.pov h2 { font: 650 clamp(.62rem, 1.1vw, .8rem)/1.2 system-ui, sans-serif; color: #ede8dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pov.sensor canvas { margin-top: .2rem; }
 #battle .battle-tools { align-items: center; gap: .4rem; }
 #toggle-pov[aria-pressed="true"] { border-color: var(--accent); }

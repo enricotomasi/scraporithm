@@ -14,7 +14,7 @@ from argon2.exceptions import VerificationError
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
-from engine.game import Game
+from engine.game import Game, VERSION
 from runner.process import Runner
 from server.bots import BOTS, LEGACY_LEVELS, SIMPLE
 from server.matches import Coordinator, Player
@@ -50,7 +50,7 @@ async def lifespan(app):
             runner.close()
 
 
-app = FastAPI(title="Scraporithm", version="0.5.1", lifespan=lifespan)
+app = FastAPI(title="Scraporithm", version=VERSION, lifespan=lifespan)
 
 
 def same_origin(request):
@@ -351,7 +351,7 @@ def prepare(request, data):
     owned=profile["weapons"]
     if len(set(data.weapons)) != len(data.weapons) or any(w not in owned for w in data.weapons) or data.skin not in profile["cosmetics"]:
         raise HTTPException(422, "Equipaggiamento non disponibile")
-    return coordinator, Player(identity(row),row["profile"],data.code,tuple(data.weapons),data.debug,skin=data.skin,actor=row["lineage"] or row["guest"])
+    return coordinator, Player(identity(row),row["profile"],data.code,tuple(data.weapons),data.debug,skin=data.skin,actor=row["lineage"] or row["guest"], human_name=profile["name"] or "Ospite")
 
 
 @app.post("/api/test")
@@ -383,7 +383,8 @@ async def training(data: Training, request: Request):
     if code is None:
         raise HTTPException(404, "Avversario sconosciuto")
     opponent = Player(player.identity if comparison else "",
-                      player.profile if comparison else None, code, ("standard",), comparison and player.debug)
+                      player.profile if comparison else None, code, ("standard",), comparison and player.debug,
+                      human_name=player.human_name if comparison else None)
     return {"match": coordinator.create((player, opponent), "allenamento", data.seed)}
 
 
@@ -479,7 +480,7 @@ async def live(socket:WebSocket):
                     # This is the PUBLIC stream: no source, logs, variables or owner trace.
                     public={**frame,"events":[]}
                     public.pop("debug",None)
-                    packet={"match":match.id,"mode":match.mode,"labels":match.labels,"participant":match.participant(who,row["lineage"] or row["guest"]),
+                    packet={"match":match.id,"mode":match.mode,"labels":match.labels,"human_names":match.human_names,"participant":match.participant(who,row["lineage"] or row["guest"]),
                             "seed":match.seed,"frame":public}
                     if last!=match.id or match.arena is None or frame["phase"]!="in corso":
                         packet["arena"]=match.arena
@@ -531,7 +532,7 @@ async def watch(socket: WebSocket, key: str):
         while True:
             changed = match.changed
             frame = match.latest or {"events": [], "phase": match.phase}
-            packet = {"seed":match.seed,"frame":match.frame_for(who,frame),"match":match.id,"mode":match.mode,"labels":match.labels,"participant":match.participant(who,row["lineage"] or row["guest"])}
+            packet = {"seed":match.seed,"frame":match.frame_for(who,frame),"match":match.id,"mode":match.mode,"labels":match.labels,"human_names":match.human_names,"participant":match.participant(who,row["lineage"] or row["guest"])}
             private = packet["frame"].get("debug") or packet["frame"]["events"]
             if (first or private) and identity(session(socket)) != who:
                 return

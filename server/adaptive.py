@@ -20,6 +20,27 @@ def turno(robot):
     ferito = robot.integrita < m.get("vita", 100)
     m["vita"] = robot.integrita
 
+    # Tutti i livelli possono ritirarsi quando l'energia è troppo bassa.
+    # Il ricordo della direzione impedisce la ripartenza appena perdo di
+    # vista il nemico; il livello difficile conserva anche la ricerca basi.
+    if robot.energia >= 45:
+        m.pop("fuga", None)
+    if vista.visibile and robot.energia <= 22:
+        m["fuga"] = -1 if vista.x > robot.x else 1
+    if "fuga" in m:
+        pericolo = vista.visibile and abs(vista.x - robot.x) < 70
+        if robot.in_ricarica and not pericolo:
+            cammina(robot, 0)
+            return
+        salti = m.get("fuga_salti", 0) if fermo else 0
+        if robot.a_terra and fermo and robot.energia >= 8 and salti < 2:
+            robot.salta()
+            salti += 1
+        m["fuga_salti"] = salti
+        cammina(robot, m["fuga"])
+        m["cammina"] = True
+        return
+
     if LIVELLO == 3:
         if not vista.visibile:
             m.pop("ultimo", None)
@@ -56,6 +77,17 @@ def turno(robot):
         verso = 1 if dx > 0 else -1
         m["avanti"] = verso
         distanza = abs(dx)
+        if vista.a_portata:
+            robot.mira(vista)
+            if robot.melee_cooldown == 0:
+                robot.colpisci()
+                cammina(robot, 0)
+                return
+            cammina(robot, -verso)
+            m["cammina"] = True
+            if pronto:
+                robot.spara()
+            return
         if LIVELLO == 1:
             if caso < 0.17:
                 cammina(robot, 0)
@@ -73,6 +105,8 @@ def turno(robot):
 
         # Scansa le raffiche e cerca una distanza da cui sia facile colpire.
         margine = 55 + int(stile * 45)
+        if LIVELLO == 2 and stile > .6 and robot.energia >= 55:
+            margine = 30
         passo = verso if distanza > margine else 0
         if LIVELLO == 3:
             # Mantieni spazio per schivare ma resta sul lato utile del riparo.

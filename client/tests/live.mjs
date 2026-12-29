@@ -9,7 +9,7 @@ async function open(opts){
   page.on('pageerror',error=>errors.push(error.message));
   page.setDefaultTimeout(30000);
   await page.goto(origin);
-  await page.getByText('DIRETTA · CPU',{exact:true}).waitFor();
+  await page.getByText('DIRETTA · ESIBIZIONE',{exact:true}).waitFor();
   await page.locator('#forecast').waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   return page;
@@ -20,6 +20,9 @@ try{
   assert.match(await a.innerText('#session-label'),/100 Token/);
   assert.match(await b.innerText('#session-label'),/100 Token/);
   assert.equal(await a.locator('#debuggers .debug').count(),0);
+  await a.locator('#stats .robot-0 h2').waitFor();
+  assert.equal(await a.locator('#stats .robot-0 h2').innerText(),'▲ Robot A');
+  assert.equal(await a.locator('#stats .robot-1 h2').innerText(),'◆ Robot B');
   assert.equal(await a.locator('#debuggers .public-actions').count(),2);
   // Use only free, virtual component purchases in the test wallet to
   // leave B with exactly 20 Tokens, then forecast its whole balance.
@@ -33,7 +36,7 @@ try{
   await b.click('#profile-nav');
   await b.locator('#profile-info').filter({hasText:/20 Token/}).waitFor();
   await b.click('#live-nav');
-  await b.getByText('DIRETTA · CPU',{exact:true}).waitFor();
+  await b.getByText('DIRETTA · ESIBIZIONE',{exact:true}).waitFor();
   await b.locator('#forecast').waitFor();
   await b.locator('#wallet').filter({hasText:/20 Token/}).waitFor();
   await a.waitForFunction(()=>!document.querySelector('#predict-a').disabled);
@@ -97,11 +100,11 @@ try{
   await h.locator('#game canvas').waitFor();
   await h.locator('#battle-info').filter({hasText:/Pareggio|Vince il robot/}).waitFor();
   await h.close();
-  await a.getByText('DIRETTA · CPU',{exact:true}).waitFor();
+  await a.getByText('DIRETTA · ESIBIZIONE',{exact:true}).waitFor();
   await a.locator('#forecast').waitFor();
   await a.waitForFunction(()=>document.querySelector('#locked-prediction').hidden && document.querySelector('#arena-choice').hidden);
   assert.equal(await a.locator('#stats .predicted-robot').count(),0);
-  await b.getByText('DIRETTA · CPU',{exact:true}).waitFor();
+  await b.getByText('DIRETTA · ESIBIZIONE',{exact:true}).waitFor();
   await b.waitForFunction(()=>document.querySelector('#locked-prediction').hidden && document.querySelector('#arena-choice').hidden);
   assert.equal(await b.locator('#stats .predicted-robot').count(),0);
   // Either the original contest finished normally before preemption or it
